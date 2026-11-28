@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 
 # Update this pin and commit a new recipe whenever the source patch changes.
-SOURCE_COMMIT=cc719e9fb6537dee50eb45fcc218e1f27f1f96bd
+SOURCE_COMMIT=88038d085dad91bfe8042c3dda6bdcc5c64f3c2d
 SOURCE_REPO=https://github.com/mbligh/jellyfin-web.git
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
@@ -28,7 +28,7 @@ echo "Building jellyfin-web $version from $SOURCE_COMMIT"
     cd "$tmp/source"
     CI=true npm ci --no-audit --no-fund
     npm run build:check
-    npm test -- src/components/images/imageLoader.test.ts src/apps/modern/features/libraries/utils/path.test.ts
+    npm test -- src/components/images/imageLoader.test.ts src/apps/modern/features/libraries/utils/path.test.ts src/components/cardbuilder/Card/episodePresentation.test.ts
     npm run build:production
 )
 test -s "$tmp/source/dist/index.html"
@@ -48,6 +48,7 @@ Season episode thumbnails are widescreen 16:9.
 Season episode listings show air dates, omit estimated end times, and clamp descriptions to six lines.
 Backports upstream lazy thumbnail loading fix (#8824).
 Library default landing screens honor server-stored preferences.
+Episodes grids offer optional duration badges and compact dated captions.
 Scroll wheel volume control during playback is disabled by default, with a per-user opt-in.
 No runtime Node.js/npm dependency.
 EOF
@@ -66,7 +67,8 @@ Description: Jellyfin Web client (mbligh poster and episode-image patches)
  Jellyfin 12.4 frontend with portrait series/movie art in Next Up and
  Continue Watching, widescreen 16:9 episode thumbnails, original air dates,
  compact season episode descriptions, the upstream thumbnail loading fix,
- server-stored library landing preferences, and opt-in scroll wheel volume control.
+ server-stored library landing preferences, episode duration badges and compact
+ captions, and opt-in scroll wheel volume control.
  Includes no Node.js or npm runtime dependency.
 EOF
 # Normalize archive timestamps so rebuilding the pinned source is repeatable.
