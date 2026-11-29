@@ -1,5 +1,9 @@
 # mbligh apt repository — project outline
 
+## Jellyfin server 12.4 timestamp patch
+
+The NFO parser/saver patch in `packages/jellyfin-server/nfo-timestamps.patch` preserves full UTC release times while retaining existing configured date formats. The separate validation workflow applies it to the pinned upstream 12.4 commit and runs the NFO tests. Server Debian packaging and publication are not enabled until an isolated Debian 13 installation/upgrade is validated. See the package README.
+
 ## ytdl-sub package
 
 Repackage the latest stable upstream self-contained Linux amd64 executable. The package workflow checks GitHub release metadata every six hours and on manual dispatch or recipe changes. It requires the published asset SHA-256, passes the resolved release version, asset ID, digest and timestamp into the build, and checks the public APT index before downloading the binary. Published versions at or above the candidate are skipped; recipe changes at the same published version require increasing `packages/ytdl-sub/revision`. Release `2026.11.26` bundles yt-dlp `2026.11.23`, which fixes the November 23 YouTube n-challenge regression (yt-dlp #18123). The embedded yt-dlp is independent of standalone yt-dlp-sabr. Normalize archive timestamps, keep the CA trust wrapper and Debian installation smoke test, and publish new packages through the existing signed R2 index path. Upstream prereleases and same-version asset replacements are not automatically repackaged.
