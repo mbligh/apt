@@ -3,7 +3,8 @@
 set -eu
 cd "$(dirname "$0")/../.."
 . packages/jellyfin-server/version
-export SOURCE_COMMIT PACKAGING_COMMIT SOURCE_DATE_EPOCH SDK_VERSION VERSION
+export SOURCE_DATE_EPOCH
+# Do not export Debian VERSION: MSBuild treats it as the NuGet Version property.
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p dist
@@ -24,8 +25,15 @@ test "$(git -C "$tmp/packaging/jellyfin-server" show -s --format=%ct HEAD)" = "$
     cd "$tmp/packaging/jellyfin-server"
     test "$(dotnet --version)" = "$SDK_VERSION"
     export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+    # Clear inherited packaging variables before running MSBuild. Debian's
+    # version has multiple '+' characters and is not a NuGet version.
+    unset VERSION
     dotnet test tests/Jellyfin.XbmcMetadata.Tests/Jellyfin.XbmcMetadata.Tests.csproj \
-        --configuration Release --verbosity normal
+        --configuration Release --verbosity normal || {
+        # NuGet sometimes reports only MSB4181; retain per-project errors.
+        find . -name project.assets.json -exec python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); print(p, json.dumps(d.get("logs", [])))' {} \;
+        exit 1
+    }
     dotnet publish -maxcpucount:1 --configuration Release \
         --output="$tmp/packaging/build/usr/lib/jellyfin/bin" \
         --self-contained --runtime linux-x64 \
@@ -35,7 +43,7 @@ rm -f "$tmp/packaging/build/usr/lib/jellyfin/bin/libcoreclrtraceptprovider.so"
 test -x "$tmp/packaging/build/usr/lib/jellyfin/bin/jellyfin"
 test -s "$tmp/packaging/build/usr/lib/jellyfin/bin/MediaBrowser.XbmcMetadata.dll"
 docker run --rm --platform linux/amd64 \
-    -e VERSION -e SOURCE_DATE_EPOCH \
+    -e VERSION="$VERSION" -e SOURCE_DATE_EPOCH \
     -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
     -v "$tmp:/work" -v "$PWD/dist:/dist" \
     -v "$PWD/packages/jellyfin-server/build-debian:/build-debian:ro" \

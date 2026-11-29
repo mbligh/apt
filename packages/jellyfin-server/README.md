@@ -22,3 +22,7 @@ Keep SDK pin in the shared workflow and version file synchronized.
 Before installing on a real server, back up /var/lib/jellyfin and /etc/jellyfin
 while Jellyfin is stopped. Restore original NFO files until the patched
 server is installed. Then test a timestamp NFO by refreshing just one episode.
+
+The Debian package version is passed explicitly to the packaging container,
+not exported to the .NET compiler: MSBuild treats VERSION as its own version
+property, and Debian versions with multiple plus signs are invalid in NuGet.
