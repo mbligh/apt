@@ -14,11 +14,11 @@ permissions:
 
 jobs:
   preflight:
-    if: startsWith(inputs.package, 'pypi-') || inputs.package == 'ytdl-sub' || inputs.package == 'cfsolve'
+    if: startsWith(inputs.package, 'pypi-') || inputs.package == 'ytdl-sub' || inputs.package == 'cfsolve' || inputs.package == 'jellyfin-server'
     runs-on: ubuntu-24.04
     environment: github-pages
     outputs:
-      build: ${{ steps.check.outputs.build || steps.ytdl.outputs.build || steps.cfsolve.outputs.build }}
+      build: ${{ steps.check.outputs.build || steps.ytdl.outputs.build || steps.cfsolve.outputs.build || steps.jellyfin.outputs.build }}
       cfsolve_version: ${{ steps.cfsolve.outputs.version }}
       cfsolve_release: ${{ steps.cfsolve.outputs.release }}
       cfsolve_tools_ref: ${{ steps.cfsolve.outputs.tools_ref }}
@@ -107,6 +107,33 @@ jobs:
           echo "Unpublished ytdl-sub $wanted; build required."
           echo "build=true" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
+      - name: Check published Jellyfin server version
+        if: inputs.package == 'jellyfin-server'
+        id: jellyfin
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          . packages/jellyfin-server/version
+          curl -fLsS --retry 3 https://apt.mbligh.org/dists/trixie/main/binary-amd64/Packages.gz -o /tmp/jellyfin-Packages.gz
+          gzip -cd /tmp/jellyfin-Packages.gz > /tmp/jellyfin-Packages
+          grep -q '^Package: ' /tmp/jellyfin-Packages
+          existing=$(awk 'BEGIN { RS=""; FS="\n" } {p=v=a=""; for(i=1;i<=NF;i++){if($i~/^Package: /)p=substr($i,10); if($i~/^Version: /)v=substr($i,10); if($i~/^Architecture: /)a=substr($i,15)} if(p=="jellyfin-server"&&a=="amd64")print v}' /tmp/jellyfin-Packages)
+          for old in $existing; do
+            if dpkg --compare-versions "$old" ge "$VERSION"; then
+              if [[ "$old" == "$VERSION" && "$GITHUB_EVENT_NAME" == push ]]; then
+                git cat-file -e "${BEFORE_SHA}^{commit}"
+                if ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/jellyfin-server/; then
+                  echo "::error::Bump the package revision for recipe changes."
+                  exit 1
+                fi
+              fi
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "build=true" >> "$GITHUB_OUTPUT"
       - name: Checkout cf-curl for version preflight
         if: inputs.package == 'cfsolve'
         uses: actions/checkout@v5
@@ -190,6 +217,11 @@ jobs:
           )
           sudo apt-get "${apt_options[@]}" -o APT::Update::Error-Mode=any update
           sudo apt-get "${apt_options[@]}" install -y --no-install-recommends dpkg-dev curl unzip alien rpm fakeroot python3-venv python3-pip
+      - name: Install pinned .NET SDK for Jellyfin server
+        if: inputs.package == 'jellyfin-server'
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.404'
       - name: Install Node 24 for JavaScript builds
         if: inputs.package == 'desktop-commander' || inputs.package == 'metube' || inputs.package == 'jellyfin-web' || inputs.package == 'agentify-desktop'
         uses: actions/setup-node@v4
@@ -414,6 +446,17 @@ jobs:
                 apt-get install -y --no-install-recommends /pkgs/pypi-plexapi_*.deb
                 python3 -c "from plexapi.server import PlexServer; import plexapi; assert plexapi.__file__.startswith(\"/usr/lib/pypi-plexapi/\")"
               '
+              ;;
+            jellyfin-server)
+              . packages/jellyfin-server/version
+              deb="dist/jellyfin-server_${VERSION}_amd64.deb"
+              test "$(dpkg-deb -f "$deb" Package)" = jellyfin-server
+              test "$(dpkg-deb -f "$deb" Version)" = "$VERSION"
+              test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+              docker run --rm -v "$PWD/dist:/pkgs:ro" \
+                -v "$PWD/packages/jellyfin-server/smoke:/smoke:ro" debian:trixie sh /smoke clean
+              docker run --rm -v "$PWD/dist:/pkgs:ro" \
+                -v "$PWD/packages/jellyfin-server/smoke:/smoke:ro" debian:trixie sh /smoke upgrade
               ;;
             jellyfin-web)
               mkdir -p /tmp/jellyfin-web-extracted

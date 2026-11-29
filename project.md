@@ -2,7 +2,7 @@
 
 ## Jellyfin server 12.4 timestamp patch
 
-The NFO parser/saver patch in `packages/jellyfin-server/nfo-timestamps.patch` preserves full UTC release times while retaining existing configured date formats. The separate validation workflow applies it to the pinned upstream 12.4 commit and runs the NFO tests. Server Debian packaging and publication are not enabled until an isolated Debian 13 installation/upgrade is validated. See the package README.
+The NFO parser/saver patch is maintained on `mbligh/jellyfin` branch `mbligh-v12.4`. The pinned source and upstream packaging commits in `packages/jellyfin-server/version` build the native Debian 13 amd64 server in a Debian 13 CI container using .NET 10.0.404. CI runs the NFO suite and validates clean install, upgrade from official 12.4+deb13, config/data preservation and isolated server startup before R2 publication. The existing web package is independent. Published unchanged versions skip builds. See the package README.
 
 ## ytdl-sub package
 

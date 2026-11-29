@@ -1,0 +1,43 @@
+#!/bin/bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive DOTNET_ROOT=/opt/dotnet
+export PATH="$DOTNET_ROOT:$PATH"
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+export DEB_BUILD_OPTIONS=noddebs
+export TZ=UTC
+apt-get update -qq
+apt-get install -y --no-install-recommends ca-certificates git debhelper build-essential \
+    python3 libicu-dev libssl-dev libfontconfig1 libjemalloc2 libkrb5-3 zlib1g
+git config --global --add safe.directory /work/packaging
+git config --global --add safe.directory /work/packaging/jellyfin-server
+cd /work/packaging
+test "$(cd jellyfin-server && dotnet --version)" = "$SDK_VERSION"
+# Retain the official install files, lifecycle scripts and dependency handling.
+# Build only the architecture-dependent server, not the independently packaged web.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("debian/control")
+s = p.read_text()
+old = "Build-Depends:  debhelper (>= 10),\n                npm | nodejs,"
+assert s.count(old) == 1
+p.write_text(s.replace(old, "Build-Depends:  debhelper (>= 10),"))
+p = Path("debian/rules")
+s = p.read_text()
+start = s.index("\tcd jellyfin-web && npm ci ")
+end = s.index("\noverride_dh_auto_clean:", start)
+s = s[:start] + s[end:]
+start = s.index("\ttest -d $(CURDIR)/jellyfin-web/dist")
+end = s.index("\trm -rf '$(CURDIR)/build'", start)
+s = s[:start] + s[end:]
+p.write_text(s)
+PY
+# Standard Debian packaging; the source tree is deliberately not repackaged.
+printf 'jellyfin (%s) unstable; urgency=medium\n\n  * Preserve NFO release timestamps.\n\n -- mbligh <noreply@github.com>  %s\n' \
+    "$VERSION" "$(date -R -d "@$SOURCE_DATE_EPOCH")" > debian/changelog
+(
+    cd jellyfin-server
+    dotnet test tests/Jellyfin.XbmcMetadata.Tests/Jellyfin.XbmcMetadata.Tests.csproj --configuration Release
+)
+dpkg-buildpackage -B -us -uc
+test -f "/work/jellyfin-server_${VERSION}_amd64.deb"
+cp "/work/jellyfin-server_${VERSION}_amd64.deb" /dist/

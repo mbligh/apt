@@ -1,0 +1,20 @@
+name: Build patched jellyfin-server
+
+permissions:
+  contents: read
+  actions: write
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/jellyfin-server/**'
+      - '.github/workflows/package-jellyfin-server.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    uses: ./.github/workflows/package-build.yml
+    with:
+      package: jellyfin-server
+    secrets: inherit

@@ -1,21 +1,23 @@
-# Jellyfin server 12.4: NFO release timestamps
+# Patched Jellyfin server 12.4 (Debian 13 amd64)
 
-Source base: [v12.4](https://github.com/jellyfin/jellyfin/tree/83d0d0e7f76e23e2e085c8ff67d28b772d35967d).
+Source: https://github.com/mbligh/jellyfin/tree/d6a14d6567f44a4a9e4cabe3a1d91f04a5f2eb4f
+Branch: mbligh-v12.4 (based on v12.4).
+Packaging: upstream jellyfin-packaging at 12a5fb713de032ee311b5ec9c2639293aa329665.
+The NFO reader accepts both configured date formats and explicit ISO 8601
+timestamps, with UTC normalization; the saver preserves time precision.
+The full upstream NFO test suite runs before building the self-contained
+server. The independently maintained jellyfin-web package is not rebuilt.
 
-The patch accepts the existing configured NFO release-date format and explicit
-ISO 8601 UTC/offset timestamps for aired, premiered, releasedate and formed.
-It retains ordinary date-only values, and saves full UTC timestamps when the
-configured format would lose precision. End dates and unrelated fields are
-unchanged. Invalid inputs are still rejected. Existing release-date sorting
-already supports timestamps.
+The build uses a Debian 13 CI container and the pinned .NET SDK. Installed
+servers are native Debian packages, not containers. Upstream Debian install
+paths, control fields, maintainer scripts, service and conffiles are retained.
+CI tests both a clean install and upgrade from official 12.4+deb13, preserves
+local configuration/data markers and starts an isolated server. Only after
+all validation succeeds does the shared R2 publisher stage the package.
+Published versions skip rebuilding; bump the Debian revision for packaging
+changes, and change the source pin and source-derived version on fork changes.
+Keep SDK pin in the shared workflow and version file synchronized.
 
-The validation workflow applies the patch to the pinned upstream commit and
-runs the upstream NFO test suite, including new timestamp tests. No production
-server package is published yet. Before enabling publication, build the full
-server using the matching official Debian packaging, preserve its dependencies,
-conffiles and service lifecycle, and test installation/upgrade on Debian 13
-with an isolated data directory. The web package is independent.
-
-If maintaining a dedicated fork, create mbligh/jellyfin, branch from v12.4,
-apply this patch (git apply --unidiff-zero), and commit it there. Then pin the
-fork commit in the apt packaging recipe.
+Before installing on a real server, back up /var/lib/jellyfin and /etc/jellyfin
+while Jellyfin is stopped. Restore original NFO files until the patched
+server is installed. Then test a timestamp NFO by refreshing just one episode.
