@@ -2,9 +2,7 @@
 set -euo pipefail
 # The hosted runner must be able to remove the container's build tree.
 trap 'chown -R "$HOST_UID:$HOST_GID" /work; chown "$HOST_UID:$HOST_GID" /dist/jellyfin-server_*.deb 2>/dev/null || true' EXIT
-export DEBIAN_FRONTEND=noninteractive DOTNET_ROOT=/opt/dotnet
-export PATH="$DOTNET_ROOT:$PATH"
-export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+export DEBIAN_FRONTEND=noninteractive
 export DEB_BUILD_OPTIONS=noddebs
 export TZ=UTC
 apt-get update -qq
@@ -13,7 +11,6 @@ apt-get install -y --no-install-recommends ca-certificates git debhelper build-e
 git config --global --add safe.directory /work/packaging
 git config --global --add safe.directory /work/packaging/jellyfin-server
 cd /work/packaging
-test "$(cd jellyfin-server && dotnet --version)" = "$SDK_VERSION"
 # Retain the official install files, lifecycle scripts and dependency handling.
 # Build only the architecture-dependent server, not the independently packaged web.
 python3 - <<'PY'
@@ -25,21 +22,19 @@ assert s.count(old) == 1
 p.write_text(s.replace(old, "Build-Depends:  debhelper (>= 10),"))
 p = Path("debian/rules")
 s = p.read_text()
-start = s.index("\tcd jellyfin-web && npm ci ")
-end = s.index("\noverride_dh_auto_clean:", start)
-s = s[:start] + s[end:]
-start = s.index("\ttest -d $(CURDIR)/jellyfin-web/dist")
-end = s.index("\trm -rf '$(CURDIR)/build'", start)
-s = s[:start] + s[end:]
+# The pinned SDK already built and tested the server on the runner.
+# Keep its staged output during debhelper's initial clean/build passes.
+start = s.index("override_dh_auto_build:")
+end = s.index("\noverride_dh_installinit:", start)
+s = (s[:start]
+     + "override_dh_auto_build:\n\ttest -x $(CURDIR)/build/usr/lib/jellyfin/bin/jellyfin\n\n"
+     + "override_dh_auto_clean:\n\ttrue\n"
+     + s[end:])
 p.write_text(s)
 PY
 # Standard Debian packaging; the source tree is deliberately not repackaged.
 printf 'jellyfin (%s) unstable; urgency=medium\n\n  * Preserve NFO release timestamps.\n\n -- mbligh <noreply@github.com>  %s\n' \
     "$VERSION" "$(date -R -d "@$SOURCE_DATE_EPOCH")" > debian/changelog
-(
-    cd jellyfin-server
-    dotnet test tests/Jellyfin.XbmcMetadata.Tests/Jellyfin.XbmcMetadata.Tests.csproj --configuration Release
-)
 dpkg-buildpackage -B -us -uc
 test -f "/work/jellyfin-server_${VERSION}_amd64.deb"
 cp "/work/jellyfin-server_${VERSION}_amd64.deb" /dist/

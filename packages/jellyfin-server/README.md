@@ -8,7 +8,8 @@ timestamps, with UTC normalization; the saver preserves time precision.
 The full upstream NFO test suite runs before building the self-contained
 server. The independently maintained jellyfin-web package is not rebuilt.
 
-The build uses a Debian 13 CI container and the pinned .NET SDK. Installed
+The pinned .NET SDK compiles and tests on the Actions host; Debian 13 CI
+containers assemble the package and validate installation. Installed
 servers are native Debian packages, not containers. Upstream Debian install
 paths, control fields, maintainer scripts, service and conffiles are retained.
 CI tests both a clean install and upgrade from official 12.4+deb13, preserves
