@@ -21,6 +21,7 @@ sdk_root="$(dirname "$(readlink -f "$(command -v dotnet)")")"
 test -d "$sdk_root/sdk/$SDK_VERSION"
 docker run --rm --platform linux/amd64 \
     -e VERSION -e SOURCE_DATE_EPOCH -e SDK_VERSION \
+    -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
     -v "$sdk_root:/opt/dotnet:ro" \
     -v "$tmp:/work" -v "$PWD/dist:/dist" \
     -v "$PWD/packages/jellyfin-server/build-debian:/build-debian:ro" \
