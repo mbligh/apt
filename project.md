@@ -2,7 +2,7 @@
 
 ## Jellyfin server 12.4 timestamp patch
 
-The NFO parser/saver patch is maintained on `mbligh/jellyfin` branch `mbligh-v12.4`. The pinned source and upstream packaging commits in `packages/jellyfin-server/version` build the native Debian 13 amd64 server with .NET 10.0.404 on the Actions host and assemble the package in a Debian 13 CI container. CI runs the NFO suite and validates clean install, upgrade from official 12.4+deb13, config/data preservation and isolated server startup before R2 publication. The existing web package is independent. Published unchanged versions skip builds. Do not export the Debian VERSION into MSBuild; pass it only to Debian packaging. See the package README.
+The NFO parser/saver patch is maintained on `mbligh/jellyfin` branch `mbligh-v12.4`. The pinned source and upstream packaging commits in `packages/jellyfin-server/version` build the native Debian 13 amd64 server with .NET 10.0.404 on the Actions host and assemble the package in a Debian 13 CI container. CI runs the NFO suite and validates clean install, upgrade from official 12.4+deb13, config/data preservation and isolated server startup before R2 publication. The existing web package is independent. Published unchanged versions skip builds. Do not export the Debian VERSION into MSBuild; pass it only to Debian packaging. The startup smoke test requires /health to report Healthy rather than the temporary setup server's Degraded response, then validates the JSON version using jq. See the package README.
 
 ## ytdl-sub package
 
