@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 
 # Update this pin and commit a new recipe whenever the source patch changes.
-SOURCE_COMMIT=88038d085dad91bfe8042c3dda6bdcc5c64f3c2d
+SOURCE_COMMIT=f22140560205933374fd5e377ef0b560a0b81ac5
 SOURCE_REPO=https://github.com/mbligh/jellyfin-web.git
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
@@ -28,7 +28,7 @@ echo "Building jellyfin-web $version from $SOURCE_COMMIT"
     cd "$tmp/source"
     CI=true npm ci --no-audit --no-fund
     npm run build:check
-    npm test -- src/components/images/imageLoader.test.ts src/apps/modern/features/libraries/utils/path.test.ts src/components/cardbuilder/Card/episodePresentation.test.ts
+    npm test -- src/components/images/imageLoader.test.ts src/apps/modern/features/libraries/utils/path.test.ts src/components/cardbuilder/Card/episodePresentation.test.ts src/components/playback/playbackRatePreferences.test.ts
     npm run build:production
 )
 test -s "$tmp/source/dist/index.html"
@@ -50,6 +50,7 @@ Backports upstream lazy thumbnail loading fix (#8824).
 Library default landing screens honor server-stored preferences.
 Episodes grids offer optional duration badges and compact dated captions.
 Scroll wheel volume control during playback is disabled by default, with a per-user opt-in.
+Server-stored per-library playback speeds and last selected per-series speeds.
 No runtime Node.js/npm dependency.
 EOF
 # Preserve existing admin edits to the upstream-configured conffile.
@@ -68,7 +69,8 @@ Description: Jellyfin Web client (mbligh poster and episode-image patches)
  Continue Watching, widescreen 16:9 episode thumbnails, original air dates,
  compact season episode descriptions, the upstream thumbnail loading fix,
  server-stored library landing preferences, episode duration badges and compact
- captions, and opt-in scroll wheel volume control.
+ captions, opt-in scroll wheel volume control, and per-library and per-series
+ playback speed preferences.
  Includes no Node.js or npm runtime dependency.
 EOF
 # Normalize archive timestamps so rebuilding the pinned source is repeatable.
