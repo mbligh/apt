@@ -1,5 +1,15 @@
 # mbligh apt repository — project outline
 
+## Requests backport preview
+
+Build Debian requests 2.34.2-2 from authenticated forky source using only
+trixie binary build dependencies, keeping Debian patches and tests.
+Version 2.34.2-2~bpo13+mbligh1; clean trixie upgrade/CA trust/urllib3
+compatibility smoke test. Artifact only until a separate opt-in
+trixie-backports suite (NotAutomatic and ButAutomaticUpgrades) is implemented
+in the R2 publisher. Never publish replacements for core libraries in
+trixie/main by default.
+
 ## TwinVine CLI packaging preview
 
 Pinned Envied framework source, Debian 13 amd64 and system Python 3.13. All Python library dependencies are normal Debian packages; upstream pyproject.toml is parsed to generate version-ranged Depends and audit the available Debian APT candidates. No bundled wheels, pip, uv, virtualenv or dependency lockfile. Explicit name/extra mappings, no silent fallback for unavailable, incompatible or direct Git dependencies. CI retains the full dependency audit on failure, builds only once requirements are satisfied and tests clean APT installation and offline startup/removal. Standard Debian multimedia dependencies, non-root launcher, XDG state, disabled remote service retrieval, update checks and upstream setup installer. AST-based source guards. No GUI or service plugins yet, so ITVX/Channel 4 are not functional. No R2 publication until dependency gaps, redistribution/service review and validation are resolved. See packages/twinvine/README.md.

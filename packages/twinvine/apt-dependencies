@@ -20,6 +20,7 @@ from packaging.utils import canonicalize_name
 # unrelated m3u8 distribution for the rlaphoenix fork.
 ALIASES = {
     "pyjwt": "python3-jwt",
+    "pyyaml": "python3-yaml",
     "pycryptodomex": "python3-pycryptodome",
     "webvtt-py": "python3-webvtt",
     "ruamel-yaml": "python3-ruamel.yaml",
