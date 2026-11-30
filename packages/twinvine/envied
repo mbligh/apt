@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -IB
+"""Launch the APT-owned Envied framework using the system interpreter."""
+import os
+import sys
+
+if os.geteuid() == 0:
+    sys.exit("Run envied as an unprivileged user, not root.")
+sys.path.insert(0, "/usr/lib/twinvine")
+from envied.core.__main__ import main
+
+main()

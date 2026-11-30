@@ -1,0 +1,69 @@
+name: Build TwinVine CLI preview
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/twinvine/**'
+      - '.github/workflows/package-twinvine.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: package-twinvine
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build in Debian 13 with an unprivileged builder
+        run: |
+          set -euo pipefail
+          docker build -t twinvine-builder - <<'EOF'
+          FROM python:3.13-slim-trixie
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+              git build-essential pkg-config libffi-dev libssl-dev dpkg-dev \
+              && rm -rf /var/lib/apt/lists/*
+          EOF
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e PIP_NO_CACHE_DIR=1 \
+            -v "$PWD:/work" -w /work twinvine-builder sh packages/twinvine/build.sh
+      - name: Install in clean Debian 13 without pip or a virtualenv
+        run: |
+          set -euo pipefail
+          docker build -t twinvine-smoke - <<'EOF'
+          FROM debian:trixie
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+              python3 ca-certificates ffmpeg mkvtoolnix libmediainfo0v5 libstdc++6 libgcc-s1 \
+              && rm -rf /var/lib/apt/lists/* && useradd -m tester
+          EOF
+          docker run --rm --network none -v "$PWD/dist:/pkgs:ro" twinvine-smoke sh -ec '
+            dpkg -i /pkgs/twinvine_*.deb
+            test ! -e /usr/lib/twinvine/pyvenv.cfg
+            test ! -e /usr/bin/uv
+            test ! -e /usr/bin/pip3
+            if envied --help; then exit 1; fi
+            runuser -u tester -- envied --version
+            runuser -u tester -- envied --help
+            runuser -u tester -- sh -ec "mkdir -p ~/.config/envied; printf \"directories:\n  services:\n    - https://example.invalid/untrusted.git\n\" > ~/.config/envied/envied.yaml"
+            if runuser -u tester -- envied dl --help >/tmp/remote-check 2>&1; then
+              echo "Remote service configuration was not rejected" >&2
+              exit 1
+            fi
+            grep -F "Remote service repositories are disabled" /tmp/remote-check
+            dpkg -r twinvine
+            test ! -e /usr/bin/envied
+          '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: twinvine-preview
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

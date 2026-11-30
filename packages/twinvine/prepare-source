@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Apply fail-closed packaging adjustments to the pinned Envied source."""
+from pathlib import Path
+import shutil
+import sys
+
+source = Path(sys.argv[1])
+project = source / "packages/envied"
+package = project / "src/envied"
+
+
+def patch(path, old, new):
+    content = path.read_text()
+    if content.count(old) != 1:
+        raise SystemExit(f"Upstream changed: expected one match in {path}: {old!r}")
+    path.write_text(content.replace(old, new, 1))
+
+
+# Replace moving VCS references with immutable commits.
+toml = project / "pyproject.toml"
+patch(toml, "git+https://github.com/vevv/subby.git@\"",
+      "git+https://github.com/vevv/subby.git@a057280f31acd3a0ba5c6dc69eaefbb88aea974e\"")
+patch(toml, "git+https://github.com/unshackle-dl/mediaexport@main",
+      "git+https://github.com/unshackle-dl/mediaexport@0ed846cb4d40d514c3b9f55e1814ea2f3090b884")
+
+# Do not ship upstream prebuilt modules, service executables, or config samples
+# containing third-party credentials or endpoints. Keep only framework code.
+for child in package.iterdir():
+    if child.is_dir() and child.name.lower() in {
+        "extraservices", "extrasevices", "services", "binaries", "wvds",
+        "prds", "cookies", "cache", "logs", "downloads", "temp", "dcsl"
+    }:
+        shutil.rmtree(child)
+    elif child.is_file() and (
+        child.suffix.lower() in {".yaml", ".yml", ".wvd", ".prd"}
+        or child.name.lower() in {"envied.yaml", "envied-working-example.yaml"}
+    ):
+        child.unlink()
+for path in package.rglob("*"):
+    if path.is_file() and path.suffix.lower() in {
+        ".exe", ".dll", ".pyd", ".so", ".dylib", ".wvd", ".prd", ".pyc"
+    }:
+        path.unlink()
+
+config = package / "core/config.py"
+patch(config, 'AppDirs("unshackle", False)', 'AppDirs("envied", False)')
+patch(config, 'services: list[Path | str] = [namespace_dir / "services"]',
+      'services: list[Path | str] = []')
+patch(config, 'user_configs = core_dir.parent', 'user_configs = Path(app_dirs.user_config_dir)')
+patch(config, 'data = core_dir.parent', 'data = Path(app_dirs.user_data_dir)')
+patch(config, 'downloads = core_dir.parent.parent / "downloads"', 'downloads = Path.home() / "Downloads"')
+patch(config, 'temp = core_dir.parent.parent / "temp"', 'temp = Path(app_dirs.user_cache_dir) / "temp"')
+patch(config, 'cache = data / "cache"', 'cache = Path(app_dirs.user_cache_dir)')
+patch(config, 'self.update_checks: bool = kwargs.get("update_checks", True)',
+      'self.update_checks: bool = False')
+patch(config, 'for path in POSSIBLE_CONFIG_PATHS:', 'for path in (USER_CONFIG_PATH,):')
+# Disallow automatic and explicit repository retrieval through the repo resolver.
+# Raise before any network operation, even if a user copies the upstream sample.
+repo = package / "core/service_repo.py"
+patch(repo, '    url, branch, dest_name = parse_spec(spec)\n    dest = repos_base() / dest_name\n    stamp = stamp_for(dest)\n    if not dest.exists():\n        return clone(url, branch, dest, stamp)\n    if is_stale(stamp, ttl):',
+      '    raise RuntimeError("Remote service repositories are disabled in the Debian package")\n    url, branch, dest_name = parse_spec(spec)\n    dest = repos_base() / dest_name\n    stamp = stamp_for(dest)\n    if not dest.exists():\n        return clone(url, branch, dest, stamp)\n    if is_stale(stamp, ttl):')
+patch(repo, '    url, branch, dest_name = parse_spec(spec)\n    dest = repos_base() / dest_name\n    stamp = stamp_for(dest)\n    if not dest.exists():\n        return clone(url, branch, dest, stamp), ["cloned (new)"]',
+      '    raise RuntimeError("Remote service refresh is disabled in the Debian package")')
+# Restrict binary resolution to the standard process PATH; never prefer
+# binaries in application or user cache directories.
+binaries = package / "core/binaries.py"
+patch(binaries, 'dirs_to_check: list[Path] = [package_binaries_dir, user_binaries_dir]',
+      'dirs_to_check: list[Path] = []')
+patch(binaries, '    if services_dir.exists():', '    if False:  # Debian: no service-local executables')
+patch(binaries, '    if search_dirs:\n        dirs_to_check.extend(search_dirs)',
+      '    # Debian: use PATH only.')
