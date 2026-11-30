@@ -22,32 +22,32 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Build in Debian 13 with an unprivileged builder
+      - name: Resolve Debian Python dependencies and build
         run: |
           set -euo pipefail
           docker build -t twinvine-builder - <<'EOF'
-          FROM python:3.13-slim-trixie
-          RUN apt-get update && apt-get install -y --no-install-recommends \
-              git build-essential pkg-config libffi-dev libssl-dev dpkg-dev \
-              && rm -rf /var/lib/apt/lists/*
-          EOF
-          docker run --rm --user "$(id -u):$(id -g)" \
-            -e HOME=/tmp -e PIP_NO_CACHE_DIR=1 \
-            -v "$PWD:/work" -w /work twinvine-builder sh packages/twinvine/build.sh
-      - name: Install in clean Debian 13 without pip or a virtualenv
-        run: |
-          set -euo pipefail
-          docker build -t twinvine-smoke - <<'EOF'
           FROM debian:trixie
           RUN apt-get update && apt-get install -y --no-install-recommends \
-              python3 ca-certificates ffmpeg mkvtoolnix libmediainfo0v5 libstdc++6 libgcc-s1 \
-              && rm -rf /var/lib/apt/lists/* && useradd -m tester
+              ca-certificates git python3 python3-packaging dpkg-dev
+          # Keep the APT lists: the dependency audit reads actual candidates.
           EOF
-          docker run --rm --network none -v "$PWD/dist:/pkgs:ro" twinvine-smoke sh -ec '
-            dpkg -i /pkgs/twinvine_*.deb
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -v "$PWD:/work" -w /work twinvine-builder \
+            sh packages/twinvine/build.sh
+      - name: Install using APT in clean Debian 13
+        run: |
+          set -euo pipefail
+          docker build -t twinvine-smoke -f - dist <<'EOF'
+          FROM debian:trixie
+          COPY twinvine_*.deb /tmp/
+          RUN apt-get update && apt-get install -y --no-install-recommends /tmp/twinvine_*.deb \
+              && rm -f /tmp/twinvine_*.deb && useradd -m tester
+          EOF
+          docker run --rm --network none twinvine-smoke sh -ec '
             test ! -e /usr/lib/twinvine/pyvenv.cfg
             test ! -e /usr/bin/uv
             test ! -e /usr/bin/pip3
+            test ! -e /usr/lib/twinvine/envied/commands/setup.py
             if envied --help; then exit 1; fi
             runuser -u tester -- envied --version
             runuser -u tester -- envied --help
@@ -61,9 +61,10 @@ jobs:
             test ! -e /usr/bin/envied
           '
       - uses: actions/upload-artifact@v6
+        if: always()
         with:
           name: twinvine-preview
           path: dist/*
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
           compression-level: 0

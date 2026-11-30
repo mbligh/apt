@@ -1,0 +1,128 @@
+#!/usr/bin/python3
+"""Translate Envied's declared requirements into Debian relationships.
+
+Read the real APT candidate versions, never pip-install a missing dependency.
+Unknown distribution names, extras and direct URLs require explicit review.
+"""
+import argparse
+import csv
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tomllib
+
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+
+# Debian uses these different binary package names. Do not substitute the
+# unrelated m3u8 distribution for the rlaphoenix fork.
+ALIASES = {
+    "pyjwt": "python3-jwt",
+    "pycryptodomex": "python3-pycryptodome",
+    "webvtt-py": "python3-webvtt",
+    "ruamel-yaml": "python3-ruamel.yaml",
+}
+EXTRAS = {
+    ("requests", "socks"): ("python3-socks",),
+}
+
+
+def candidate(name):
+    proc = subprocess.run(["apt-cache", "policy", name], text=True,
+                          capture_output=True, check=True,
+                          env={**os.environ, "LC_ALL": "C"})
+    match = re.search(r"^\s*Candidate:\s*(\S+)", proc.stdout, re.M)
+    return match[1] if match and match[1] != "(none)" else None
+
+
+def relations(requirement, package, version):
+    # Debian epochs are packaging details, not PyPI version constraints.
+    epoch = version.split(":", 1)[0] + ":" if ":" in version else ""
+    result = []
+    for spec in sorted(requirement.specifier, key=lambda s: (s.operator, s.version)):
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", spec.version):
+            raise ValueError(f"unsupported version syntax: {spec}")
+        bound = epoch + spec.version
+        if spec.operator == ">=":
+            op = ">="
+        elif spec.operator == "<":
+            op = "<<"
+            bound += "~"
+        elif spec.operator == "<=":
+            # Conservative: include ordinary Debian revisions of the stated
+            # release, not higher upstream releases. Repack suffixes may
+            # require an explicit mapping rather than silently relaxing it.
+            op = "<<"
+            bound += "+"
+        else:
+            raise ValueError(f"unsupported operator: {spec.operator}")
+        result.append((op, bound))
+    return result
+
+
+def satisfies(version, constraints):
+    return all(subprocess.run(["dpkg", "--compare-versions", version, op, bound],
+                              check=False).returncode == 0
+               for op, bound in constraints)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("pyproject", type=Path)
+    parser.add_argument("report", type=Path)
+    args = parser.parse_args()
+    data = tomllib.loads(args.pyproject.read_text())["project"]
+    dependencies = []
+    problems = 0
+    with args.report.open("w", newline="") as f:
+        report = csv.writer(f, delimiter="\t", lineterminator="\n")
+        report.writerow(["upstream requirement", "Debian package", "APT candidate",
+                         "Depends relationships", "status"])
+        for raw in data["dependencies"]:
+            req = Requirement(raw)
+            if req.marker and not req.marker.evaluate():
+                report.writerow([raw, "", "", "", "inactive marker"])
+                continue
+            name = canonicalize_name(req.name)
+            package = ALIASES.get(name, "python3-" + name)
+            version = candidate(package)
+            clauses = []
+            issues = []
+            if req.url:
+                issues.append("direct URL: requires separately reviewed Debian package")
+            if not version:
+                issues.append("no APT candidate")
+            else:
+                try:
+                    constraints = relations(req, package, version)
+                    clauses = [f"{package} ({op} {bound})" for op, bound in constraints] or [package]
+                    if not satisfies(version, constraints):
+                        issues.append("candidate outside upstream version range")
+                except ValueError as e:
+                    issues.append(str(e))
+            for extra in sorted(req.extras):
+                packages = EXTRAS.get((name, extra))
+                if packages is None:
+                    issues.append(f"unmapped extra: {extra}")
+                    continue
+                for extra_package in packages:
+                    clauses.append(extra_package)
+                    if not candidate(extra_package):
+                        issues.append(f"no APT candidate for {extra_package}")
+            report.writerow([raw, package, version or "", ", ".join(clauses),
+                             "; ".join(issues) if issues else "OK"])
+            if issues:
+                problems += 1
+            else:
+                dependencies.extend(clauses)
+    if problems:
+        print(f"{problems} unresolved requirements; see {args.report}", file=sys.stderr)
+        return 1
+    print(", ".join(dict.fromkeys(dependencies)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

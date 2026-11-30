@@ -1,30 +1,34 @@
 # TwinVine CLI packaging preview
 
-This is an initial Debian 13 amd64 package of TwinVine's Envied framework,
-not a complete working TwinVine installation. It deliberately excludes
-VineFeeder (GUI), all service plugins, upstream binary installers, device
-files, example credentials, and third-party remote services. ITVX and
-Channel 4 are therefore not supported by this preview.
+Debian 13 amd64 Envied CLI framework, not a complete working TwinVine.
+No VineFeeder GUI, service plugins, upstream binary installers, device files,
+example credentials or third-party remote services. ITVX and Channel 4 are
+not functional in this preview.
 
-- /usr/bin/envied invokes Debian Python 3.13 with a private APT-owned module
-  directory /usr/lib/twinvine. No virtualenv, uv, or pip is needed at runtime.
-- FFmpeg, MKVToolNix and MediaInfo use Debian packages. No upstream installer,
-  root runtime, or writes to /usr/local. Binary discovery uses PATH.
-- User configuration is ~/.config/envied/envied.yaml; state and cache use
-  XDG directories. Downloads default to ~/Downloads.
-- Framework update checks and remote git service clone/refresh are disabled.
-  This is not a sandbox or a complete security audit.
-- Source pin and Debian revision live in version. Both direct Git Python
-  dependencies are pinned; PyPI dependency closure is not yet locked.
+- The launcher runs Debian Python 3.13 as an unprivileged user.
+- Only Envied's own source is installed under /usr/lib/twinvine.
+  All Python libraries are normal version-ranged APT dependencies.
+  No pip, uv, wheels or virtualenv in the build or installed package.
+- The apt-dependencies tool reads upstream pyproject.toml automatically.
+  It maps Python distribution names to Debian binary package names,
+  converts supported version ranges and checks Debian 13 APT candidates.
+  Debian version bounds are conservative for repacked upstream releases.
+  Explicit alias and extras mappings are used where necessary.
+- The audit reports every requirement, candidate, translated dependency
+  and incompatibility in dist/twinvine-apt-dependencies.tsv. Unmapped
+  extras, direct Git requirements, missing packages and incompatible
+  versions stop the build; there is no pip fallback or silent relaxation.
+- The initial audit uses only the official Debian 13 repository.
+  Missing or too-old libraries need separate compatible Debian packages
+  or tested changes to upstream requirements before installation can work.
+- FFmpeg, MKVToolNix and MediaInfo are native Debian dependencies.
+  No automatic binary installation (including the upstream setup command).
+- Config is ~/.config/envied/envied.yaml; state/cache use XDG directories.
+  Framework update checks and remote Git service retrieval are disabled.
 
-The preview workflow builds on recipe changes or manual dispatch, runs
-network-disabled clean-install, unprivileged startup and remove checks,
-and uploads a .deb and resolved wheel SHA-256 manifest to Actions only.
-It has no repository publishing credentials or R2 upload step.
-
-Before publication: review and commit a complete dependency lock (including
-build dependencies), audit licenses and source availability, review service
-plugins and runtime behavior, package any required external tools separately,
-and prove clean install/use and reproducibility. Then integrate the standard
-R2 publisher and published-version preflight. Do not release an incomplete
-or unlocked build to the public APT index.
+CI uploads the dependency audit even when resolution fails. When dependencies
+are satisfied it builds and installs the .deb with APT, then runs offline
+non-root smoke and removal checks. No R2 publication yet; no dependency
+lockfile is required for this approach. Before publication, resolve the
+dependency gaps, review licensing and service/runtime behavior, and integrate
+the normal published-version preflight and R2 publisher.

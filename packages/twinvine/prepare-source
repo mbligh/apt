@@ -17,13 +17,6 @@ def patch(path, old, new):
     path.write_text(content.replace(old, new, 1))
 
 
-# Replace moving VCS references with immutable commits.
-toml = project / "pyproject.toml"
-patch(toml, "git+https://github.com/vevv/subby.git@\"",
-      "git+https://github.com/vevv/subby.git@a057280f31acd3a0ba5c6dc69eaefbb88aea974e\"")
-patch(toml, "git+https://github.com/unshackle-dl/mediaexport@main",
-      "git+https://github.com/unshackle-dl/mediaexport@0ed846cb4d40d514c3b9f55e1814ea2f3090b884")
-
 # Do not ship upstream prebuilt modules, service executables, or config samples
 # containing third-party credentials or endpoints. Keep only framework code.
 for child in package.iterdir():
@@ -98,3 +91,7 @@ patch(binaries, '    if search_dirs:\n        dirs_to_check.extend(search_dirs)'
 # Catch malformed source modifications before dependency resolution.
 for path in (config, repo, binaries):
     compile(path.read_text(), str(path), "exec")
+
+# The interactive upstream setup installs binaries itself and assumes a nonempty
+# service directory. Debian owns installation; omit this command entirely.
+(package / "commands/setup.py").unlink()
