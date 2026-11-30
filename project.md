@@ -2,7 +2,7 @@
 
 ## TwinVine CLI packaging preview
 
-Pinned Envied framework source, Debian 13 amd64 and system Python 3.13. The APT-owned private module tree requires no virtualenv, pip or uv on the installed host. Standard Debian multimedia dependencies, non-root launcher, XDG state, disabled remote service repository retrieval and update checks. The preview workflow creates a package artifact and wheel hashes, then tests installation and startup offline. It excludes GUI, service plugins and upstream binaries, so ITVX/Channel 4 are not functional yet. No R2 publication until the Python dependency lock, redistribution and service review, and clean-install tests are complete. See `packages/twinvine/README.md`.
+Pinned Envied framework source, Debian 13 amd64 and system Python 3.13. The APT-owned private module tree requires no virtualenv, pip or uv on the installed host. Standard Debian multimedia dependencies, non-root launcher, XDG state, disabled remote service repository retrieval and update checks. The preview workflow creates a package artifact and wheel hashes, then tests installation and startup offline. It excludes GUI, service plugins and upstream binaries, so ITVX/Channel 4 are not functional yet. Remote repository guards replace function bodies using Python AST locations instead of whitespace-sensitive source matching. No R2 publication until the Python dependency lock, redistribution and service review, and clean-install tests are complete. See `packages/twinvine/README.md`.
 
 ## Jellyfin server 12.4 timestamp patch
 

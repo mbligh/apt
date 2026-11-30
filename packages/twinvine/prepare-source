@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Apply fail-closed packaging adjustments to the pinned Envied source."""
+import ast
 from pathlib import Path
 import shutil
 import sys
@@ -57,10 +58,34 @@ patch(config, 'for path in POSSIBLE_CONFIG_PATHS:', 'for path in (USER_CONFIG_PA
 # Disallow automatic and explicit repository retrieval through the repo resolver.
 # Raise before any network operation, even if a user copies the upstream sample.
 repo = package / "core/service_repo.py"
-patch(repo, '    url, branch, dest_name = parse_spec(spec)\n    dest = repos_base() / dest_name\n    stamp = stamp_for(dest)\n    if not dest.exists():\n        return clone(url, branch, dest, stamp)\n    if is_stale(stamp, ttl):',
-      '    raise RuntimeError("Remote service repositories are disabled in the Debian package")\n    url, branch, dest_name = parse_spec(spec)\n    dest = repos_base() / dest_name\n    stamp = stamp_for(dest)\n    if not dest.exists():\n        return clone(url, branch, dest, stamp)\n    if is_stale(stamp, ttl):')
-patch(repo, '    url, branch, dest_name = parse_spec(spec)\n    dest = repos_base() / dest_name\n    stamp = stamp_for(dest)\n    if not dest.exists():\n        return clone(url, branch, dest, stamp), ["cloned (new)"]',
-      '    raise RuntimeError("Remote service refresh is disabled in the Debian package")')
+def disable_function(path, name, message):
+    """Replace the complete function body, not its whitespace-sensitive text."""
+    content = path.read_text()
+    tree = ast.parse(content, filename=str(path))
+    matches = [node for node in tree.body
+               if isinstance(node, ast.FunctionDef) and node.name == name]
+    if len(matches) != 1:
+        raise SystemExit(f"Expected exactly one top-level {name} in {path}")
+    node = matches[0]
+    # Keep the signature and docstring, replace all executable statements.
+    body = node.body
+    if ast.get_docstring(node) is not None:
+        body = body[1:]
+    if not body:
+        raise SystemExit(f"No executable body in {name}")
+    lines = content.splitlines(keepends=True)
+    lines[body[0].lineno - 1:body[-1].end_lineno] = [
+        f"    raise RuntimeError({message!r})\n"
+    ]
+    result = "".join(lines)
+    compile(result, str(path), "exec")
+    path.write_text(result)
+
+
+disable_function(repo, "resolve_service_repo",
+                 "Remote service repositories are disabled in the Debian package")
+disable_function(repo, "refresh_repo",
+                 "Remote service refresh is disabled in the Debian package")
 # Restrict binary resolution to the standard process PATH; never prefer
 # binaries in application or user cache directories.
 binaries = package / "core/binaries.py"
@@ -69,3 +94,7 @@ patch(binaries, 'dirs_to_check: list[Path] = [package_binaries_dir, user_binarie
 patch(binaries, '    if services_dir.exists():', '    if False:  # Debian: no service-local executables')
 patch(binaries, '    if search_dirs:\n        dirs_to_check.extend(search_dirs)',
       '    # Debian: use PATH only.')
+
+# Catch malformed source modifications before dependency resolution.
+for path in (config, repo, binaries):
+    compile(path.read_text(), str(path), "exec")
