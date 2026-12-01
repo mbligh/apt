@@ -119,13 +119,14 @@ jobs:
           ARG SOURCE_VERSION
           # These are build/test-only packages, never application runtime dependencies.
           RUN case "$SOURCE" in \
-                pyjwt|brotli|cython|python-aiohttp|python-scrapy) apt-get install -y --no-install-recommends debhelper/trixie-backports libdebhelper-perl/trixie-backports ;; \
+                pyjwt|brotli|cython|python-aiohttp|python-scrapy|python-sphinx-scrapy|trove-classifiers) apt-get install -y --no-install-recommends debhelper/trixie-backports libdebhelper-perl/trixie-backports ;; \
                 jsonpath-ng) apt-get install -y --no-install-recommends python3-pyinstaller pyinstaller ;; \
               esac \
               && case "$SOURCE" in \
                 python-urllib3|python-scrapy) apt-get install -y --no-install-recommends python3-brotli/trixie-backports libbrotli1/trixie-backports ;; \
               esac \
               && case "$SOURCE" in \
+                python-urllib3) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports ;; \
                 python-marisa-trie|uharfbuzz) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
                 skia-pathops) apt-get install -y --no-install-recommends cython3/trixie-backports libskia-dev/trixie-backports libskia146/trixie-backports ;; \
                 fonttools) apt-get install -y --no-install-recommends python3-ufolib2/trixie-backports unicode-data/trixie-backports ;; \

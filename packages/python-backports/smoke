@@ -32,7 +32,9 @@ from pathlib import Path
 
 name = sys.argv[1]
 module = importlib.import_module(name)
-if name == "sphinx_scrapy":
+if name == "trove_classifiers":
+    assert "Programming Language :: Python :: 3.15" in module.classifiers
+elif name == "sphinx_scrapy":
     assert module.__file__
 elif name == "marisa_trie":
     trie = module.Trie(["hello", "help"])

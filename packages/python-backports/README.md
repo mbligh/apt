@@ -74,3 +74,12 @@ verification. The PathOps build explicitly selects those packages and
 Cython from backports, and its smoke test exercises path intersection and
 union areas. No static copy of Skia is bundled into the extension. The
 first PathOps attempt may precede publication of its prerequisites.
+
+## Classifier database and documentation build fixes
+
+urllib3 now resolves the Brotli dependency but its Hatchling build backend
+rejects the upstream Python 3.15 classifier. Backport trove-classifiers
+from Debian testing, verify that classifier exists, and select it explicitly
+in the urllib3 build image after publication. Select the already available
+backported debhelper 14 for python-sphinx-scrapy. No changes to upstream
+runtime version constraints or package tests.

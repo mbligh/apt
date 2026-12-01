@@ -23,3 +23,6 @@ python3-sphinx-scrapy python-sphinx-scrapy 0.8.8 - sphinx_scrapy 1
 
 # Build the matching system Skia runtime and development packages together.
 libskia-dev libskia 146 147 skia_native 1
+
+# Updated metadata database needed by Hatchling to validate Python 3.15 classifiers.
+python3-trove-classifiers trove-classifiers 2026.9.21.13 - trove_classifiers 1

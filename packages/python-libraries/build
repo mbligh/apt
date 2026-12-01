@@ -24,6 +24,7 @@ from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).resolve().parent
 ALIASES = {
+    "attrs": "python3-attr",
     "beautifulsoup4": "python3-bs4",
     "pyyaml": "python3-yaml",
     "pyjwt": "python3-jwt",
