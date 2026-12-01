@@ -56,8 +56,20 @@ jobs:
           RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
               && sh /tmp/apt-sources
           EOF
+          test_args=()
+          if [[ "$GROUP" == swagger ]]; then
+            commit=$(python3 -c 'import json; print(next(x["test_commit"] for x in json.load(open("packages/python-libraries/packages.json")) if x["group"]=="swagger"))')
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+            testdir=$(mktemp -d)
+            git -C "$testdir" init
+            git -C "$testdir" fetch --depth=1 https://github.com/hh-h/aiohttp-swagger3.git "$commit"
+            git -C "$testdir" checkout --detach FETCH_HEAD
+            test "$(git -C "$testdir" rev-parse HEAD)" = "$commit"
+            test -d "$testdir/tests"
+            test_args=(-v "$testdir/tests:/swagger-tests:ro")
+          fi
           docker run --rm -v "$PWD/dist:/pkgs:ro" \
-            -v "$PWD/packages/python-libraries/smoke:/smoke:ro" library-smoke \
+            -v "$PWD/packages/python-libraries/smoke:/smoke:ro" "${test_args[@]}" library-smoke \
             sh /smoke "$GROUP"
           echo "changed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v6

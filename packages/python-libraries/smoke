@@ -24,6 +24,10 @@ if [ "$group" = hls ]; then
     fi
     apt-get remove -y python3-m3u8
 fi
+if [ "$group" = swagger ]; then
+    apt-get install -y --no-remove --no-install-recommends python3-aiohttp/trixie-backports \
+        python3-fastjsonschema python3-pytest python3-pytest-asyncio python3-pytest-aiohttp
+fi
 apt-get install -y --no-remove --no-install-recommends /pkgs/*.deb
 if [ "$group" = protobuf ]; then
     test "$(dpkg-query -W -f='${Version}' protobuf-compiler)" = "$compiler"
@@ -77,6 +81,17 @@ else:
     raise AssertionError(group)
 print("Runtime smoke passed:", group)
 PY
+if [ "$group" = swagger ]; then
+    # Upstream tests are fetched separately at the immutable release commit.
+    # Copy tests, not the upstream module, so imports exercise the installed deb.
+    test -d /swagger-tests
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+    cp -a /swagger-tests "$tmp/tests"
+    cd "$tmp"
+    python3 -c 'import aiohttp_swagger3; assert aiohttp_swagger3.__file__.startswith("/usr/lib/python3/dist-packages/")'
+    python3 -m pytest -q tests
+fi
 apt-get check
 test -z "$(dpkg --audit)"
 test ! -e /usr/bin/pip3

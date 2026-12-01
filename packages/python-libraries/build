@@ -142,7 +142,23 @@ def package(entry, output):
             raise RuntimeError("Expected one source directory")
         src = roots[0]
         env = {**os.environ, "SOURCE_DATE_EPOCH": str(epoch), "PYTHONHASHSEED": "0"}
-        if entry.get("wheel"):
+        if entry.get("compatibility_patch"):
+            assert name == "aiohttp-swagger3" and entry["version"] == "0.10.0"
+            assert entry["compatibility_patch"] == "fastjsonschema-2.21"
+            assert entry["build_from_source"]
+            req = src / "requirements.txt"
+            original = req.read_text()
+            old = "fastjsonschema>=2.15.0,<2.20.0"
+            new = "fastjsonschema>=2.15.0,<2.22.0"
+            assert original.count(old) == 1
+            req.write_text(original.replace(old, new))
+            # setuptools must not fetch the obsolete build-time pytest-runner.
+            setup = src / "setup.py"
+            content = setup.read_text()
+            line = '    setup_requires=["pytest-runner"],\n'
+            assert content.count(line) == 1
+            setup.write_text(content.replace(line, ""))
+        if entry.get("wheel") and not entry.get("build_from_source"):
             wheel, _ = download(entry, entry["wheel"], entry["sha256"], tmp)
         else:
             run(sys.executable, "-m", "build", "--wheel", "--no-isolation",
@@ -224,6 +240,9 @@ def package(entry, output):
         inputs = output / "source"
         inputs.mkdir(exist_ok=True)
         shutil.copyfile(source, inputs / source.name)
+        if entry.get("compatibility_patch"):
+            shutil.copyfile(src / "requirements.txt", inputs / "swagger-requirements.backport")
+            shutil.copyfile(src / "setup.py", inputs / "swagger-setup.backport")
         print("Built", binary, version, "Depends:", ", ".join(dict.fromkeys(depends)))
 
 

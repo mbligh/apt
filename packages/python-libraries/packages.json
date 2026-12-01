@@ -56,7 +56,10 @@
     "sha256": "0ae2d2ba7dbd8ea8fe1cffe8f0197db5d0aa979eb9679bd699ecd87923912509",
     "source": "aiohttp_swagger3-0.10.0.tar.gz",
     "source_sha256": "a333c59328f64dd64587e5f276ee84dc256f587d09f2da6ddaae3812fa4d4f33",
-    "revision": 1
+    "revision": 2,
+    "build_from_source": true,
+    "compatibility_patch": "fastjsonschema-2.21",
+    "test_commit": "3a22e9c28e51bf954b6def14cc9fbbb7a9c90203"
   },
   {
     "group": "subtitle",

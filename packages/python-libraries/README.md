@@ -42,3 +42,14 @@ Cryptography 46.0.7 is now attempted separately via Debian source
 backports, at the user's request, with known later security fixes absent. Do not downgrade construct for pymp4 or fastjsonschema
 for Swagger. Native Rust extensions and direct Git requirements need
 separate source, ABI and dependency review.
+
+## Swagger compatibility trial
+
+Rebuild the checksum-pinned 0.10.0 source with only the fastjsonschema
+upper bound widened to <2.22.0 (Debian stable provides 2.21.1), and remove
+the obsolete pytest-runner setup requirement to avoid build-time downloads.
+Revision 2 retains the modified source inputs, does not downgrade any
+system package, and must pass the upstream release test suite against the
+installed package and published aiohttp backport before publication. The
+upstream test tree is fetched at commit 3a22e9c28e51bf954b6def14cc9fbbb7a9c90203.
+This is a compatibility trial, not a claim that the widened range works.

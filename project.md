@@ -46,7 +46,7 @@ separately to keep its C++ dependency system-managed. The first batch covers
 language-data, langcodes, PyExecJS, pycaption, aiohttp-swagger3 and
 subtitle-filter. PyExecJS, pycaption and subtitle-filter passed and were
 published. MARISA Trie and Cython are now published; retry language-data/langcodes. Corrected
-the aiohttp-swagger3 wheel SHA-256 against PyPI release metadata. Map attrs to Debian python3-attr. Swagger 0.10.0's declared fastjsonschema <2.20 requirement conflicts with stable 2.21.1; keep this package blocked until a tested compatibility fix exists, rather than downgrade a system library or silently relax the constraint. Strict dependency conflicts remain visible; do not silently
+the aiohttp-swagger3 wheel SHA-256 against PyPI release metadata. Map attrs to Debian python3-attr. Swagger 0.10.0's declared fastjsonschema <2.20 requirement conflicts with stable 2.21.1; trial a narrowly widened upper bound (<2.22.0) by rebuilding its pinned source and requiring the full upstream release test suite against the installed package and the Debian 2.21.x library. No system downgrade; publication remains gated on actual tests. Strict dependency conflicts remain visible; do not silently
 relax upstream requirements. No service plugins, DRM-related dependencies
 or other native extensions added in this batch.
 
