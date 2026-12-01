@@ -1,0 +1,239 @@
+#!/usr/bin/python3
+"""Build a single-distribution, system-Python Debian package. Never resolve via pip."""
+import datetime
+import email
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+
+from installer import install
+from installer.destinations import SchemeDictionaryDestination
+from installer.sources import WheelFile
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
+
+ROOT = Path(__file__).resolve().parent
+ALIASES = {
+    "beautifulsoup4": "python3-bs4",
+    "pyyaml": "python3-yaml",
+    "pyjwt": "python3-jwt",
+    "pycryptodomex": "python3-pycryptodome",
+    "webvtt-py": "python3-webvtt",
+    "ruamel-yaml": "python3-ruamel.yaml",
+    "python-dateutil": "python3-dateutil",
+    "pysocks": "python3-socks",
+}
+EXTRAS = {("requests", "socks"): ["python3-socks"]}
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def download(entry, filename, expected, directory):
+    assert re.fullmatch(r"[0-9a-f]{64}", expected)
+    assert Path(filename).name == filename
+    url = "https://pypi.org/pypi/{}/{}/json".format(entry["name"], entry["version"])
+    with urllib.request.urlopen(url, timeout=60) as stream:
+        data = json.load(stream)
+    matches = [item for item in data["urls"] if item["filename"] == filename]
+    if len(matches) != 1:
+        raise RuntimeError("Missing pinned file: " + filename)
+    item = matches[0]
+    if item["yanked"] or item["digests"]["sha256"] != expected:
+        raise RuntimeError("Yanked or changed upstream artifact: " + filename)
+    if not item["url"].startswith("https://files.pythonhosted.org/"):
+        raise RuntimeError("Unexpected download URL")
+    with urllib.request.urlopen(item["url"], timeout=120) as stream:
+        payload = stream.read(64 * 1024 * 1024 + 1)
+    if len(payload) > 64 * 1024 * 1024 or hashlib.sha256(payload).hexdigest() != expected:
+        raise RuntimeError("Artifact hash or size mismatch: " + filename)
+    target = directory / filename
+    target.write_bytes(payload)
+    epoch = int(datetime.datetime.fromisoformat(item["upload_time_iso_8601"].replace("Z", "+00:00")).timestamp())
+    return target, epoch
+
+
+def apt_epoch(package):
+    result = run("apt-cache", "policy", package, text=True, capture_output=True).stdout
+    match = re.search(r"^\s*Candidate:\s*(\S+)", result, re.M)
+    version = match[1] if match else ""
+    return version.split(":")[0] + ":" if ":" in version else ""
+
+
+def relationships(raw):
+    requirement = Requirement(raw)
+    if requirement.marker and not requirement.marker.evaluate({"extra": ""}):
+        return []
+    if requirement.url:
+        raise ValueError("Direct dependency URL needs separate review: " + raw)
+    name = canonicalize_name(requirement.name)
+    package = ALIASES.get(name, "python3-" + name)
+    epoch = apt_epoch(package)
+    result = []
+    for spec in sorted(requirement.specifier, key=str):
+        v = spec.version
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", v):
+            raise ValueError("Unsupported version syntax: " + raw)
+        bound = epoch + v
+        if spec.operator in (">=", ">"):
+            result.append(f"{package} ({'>=' if spec.operator == '>=' else '>>'} {bound})")
+        elif spec.operator in ("<", "<="):
+            result.append(f"{package} (<< {bound}{'~' if spec.operator == '<' else '+'})")
+        elif spec.operator == "==":
+            result += [f"{package} (>= {bound})", f"{package} (<< {bound}+)"]
+        elif spec.operator == "~=":
+            parts = list(map(int, v.split(".")))
+            if len(parts) < 2:
+                raise ValueError("Unsupported compatible release: " + raw)
+            upper = parts[:-1]
+            upper[-1] += 1
+            upper = epoch + ".".join(map(str, upper))
+            result += [f"{package} (>= {bound})", f"{package} (<< {upper}~)"]
+        elif spec.operator == "!=":
+            result.append(f"{package} (<< {bound}~) | {package} (>= {bound}+)")
+        else:
+            raise ValueError("Unsupported dependency operator: " + raw)
+    if not result:
+        result = [package]
+    for extra in sorted(requirement.extras):
+        if (name, extra) not in EXTRAS:
+            raise ValueError("Unmapped dependency extra: " + raw)
+        result += EXTRAS[name, extra]
+    return result
+
+
+def package(entry, output):
+    name = canonicalize_name(entry["name"])
+    assert name == entry["name"]
+    assert re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", entry["version"])
+    assert isinstance(entry["revision"], int) and entry["revision"] > 0
+    binary = "python3-" + name
+    version = entry["version"] + "-" + str(entry["revision"]) + "~bpo13+mbligh1"
+    # Check signed enabled repositories rather than rebuilding an immutable version.
+    available = run("apt-cache", "madison", binary, text=True, capture_output=True).stdout
+    for line in available.splitlines():
+        fields = line.split("|")
+        if len(fields) >= 3 and "apt.mbligh.org" in fields[2]:
+            old = fields[1].strip()
+            if subprocess.run(["dpkg", "--compare-versions", old, "ge", version]).returncode == 0:
+                print("Already published:", binary, old)
+                return
+    with tempfile.TemporaryDirectory() as directory:
+        tmp = Path(directory)
+        source, epoch = download(entry, entry["source"], entry["source_sha256"], tmp)
+        extracted = tmp / "source"
+        extracted.mkdir()
+        with tarfile.open(source) as archive:
+            archive.extractall(extracted, filter="data")
+        roots = [p for p in extracted.iterdir() if p.is_dir()]
+        if len(roots) != 1:
+            raise RuntimeError("Expected one source directory")
+        src = roots[0]
+        env = {**os.environ, "SOURCE_DATE_EPOCH": str(epoch), "PYTHONHASHSEED": "0"}
+        if entry.get("wheel"):
+            wheel, _ = download(entry, entry["wheel"], entry["sha256"], tmp)
+        else:
+            run(sys.executable, "-m", "build", "--wheel", "--no-isolation",
+                "--outdir", str(tmp), str(src), env=env)
+            wheels = list(tmp.glob("*.whl"))
+            if len(wheels) != 1:
+                raise RuntimeError("Expected one built wheel")
+            wheel = wheels[0]
+        if not wheel.name.endswith("-none-any.whl"):
+            raise RuntimeError("Native artifacts require a separate packaging review")
+        with zipfile.ZipFile(wheel) as z:
+            for item in z.infolist():
+                path = PurePosixPath(item.filename)
+                if path.is_absolute() or ".." in path.parts or "\\" in item.filename:
+                    raise RuntimeError("Unsafe wheel path: " + item.filename)
+                if path.suffix in (".pth", ".so", ".dll", ".dylib", ".pyc"):
+                    raise RuntimeError("Unexpected wheel payload: " + item.filename)
+                if (item.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise RuntimeError("Unexpected wheel symlink")
+            metas = [p for p in z.namelist() if p.endswith(".dist-info/METADATA")]
+            if len(metas) != 1:
+                raise RuntimeError("Expected one distribution in wheel")
+            meta = email.message_from_bytes(z.read(metas[0]))
+            assert canonicalize_name(meta["Name"]) == name
+            assert meta["Version"] == entry["version"]
+            required_python = meta.get("Requires-Python")
+            if required_python and not SpecifierSet(required_python).contains("3.13.5"):
+                raise RuntimeError("Python 3.13 is outside upstream support")
+        depends = ["python3 (>= 3.13)", "python3 (<< 3.14)"]
+        for raw in meta.get_all("Requires-Dist", []):
+            depends.extend(relationships(raw))
+        depends.extend(entry.get("additional_depends", []))
+        pkg = tmp / "pkg"
+        control = pkg / "DEBIAN"
+        control.mkdir(parents=True)
+        doc = pkg / "usr/share/doc" / binary
+        doc.mkdir(parents=True)
+        scheme = {
+            "purelib": "/usr/lib/python3/dist-packages",
+            "platlib": "/usr/lib/python3/dist-packages",
+            "scripts": "/usr/bin",
+            "headers": "/usr/share/doc/" + binary + "/headers",
+            "data": "/usr/share/doc/" + binary + "/data",
+        }
+        with WheelFile.open(wheel) as wheel_source:
+            install(wheel_source, SchemeDictionaryDestination(
+                scheme_dict=scheme, interpreter="/usr/bin/python3",
+                script_kind="posix", destdir=pkg),
+                {"INSTALLER": b"mbligh-apt\n"})
+        # Retain the source's license notices, including any not shipped in the wheel.
+        licenses = [p for p in src.iterdir() if p.is_file() and
+                    p.name.upper().startswith(("LICENSE", "COPYING", "NOTICE"))]
+        if not licenses:
+            raise RuntimeError("No top-level license notice; review redistribution")
+        for license_path in licenses:
+            shutil.copyfile(license_path, doc / license_path.name)
+        (doc / "upstream.json").write_text(json.dumps(entry, indent=2) + "\n")
+        (doc / "requires-dist").write_text("\n".join(meta.get_all("Requires-Dist", [])) + "\n")
+        (control / "control").write_text(
+            f"Package: {binary}\nVersion: {version}\nSection: python\n"
+            "Priority: optional\nArchitecture: all\n"
+            "Maintainer: mbligh <apt@mbligh.org>\n"
+            "Depends: " + ", ".join(dict.fromkeys(depends)) + "\n"
+            f"Description: {name} Python library (unofficial Debian package)\n"
+            " One upstream distribution, installed into the system Python path.\n")
+        for filename, command in (("postinst", f'if [ "$1" = configure ]; then py3compile -p {binary}; fi'),
+                                  ("prerm", f"py3clean -p {binary}")):
+            script = control / filename
+            script.write_text("#!/bin/sh\nset -e\n" + command + "\n")
+            script.chmod(0o755)
+        for path in [pkg, *pkg.rglob("*")]:
+            os.utime(path, (epoch, epoch), follow_symlinks=False)
+        run("dpkg-deb", "--build", "--root-owner-group", str(pkg),
+            str(output / f"{binary}_{version}_all.deb"), env=env)
+        inputs = output / "source"
+        inputs.mkdir(exist_ok=True)
+        shutil.copyfile(source, inputs / source.name)
+        print("Built", binary, version, "Depends:", ", ".join(dict.fromkeys(depends)))
+
+
+def main():
+    if os.geteuid() == 0:
+        sys.exit("Build as an unprivileged user")
+    group = sys.argv[1]
+    output = Path(sys.argv[2]).resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    entries = json.loads((ROOT / "packages.json").read_text())
+    selected = [e for e in entries if e["group"] == group]
+    assert selected
+    for entry in selected:
+        package(entry, output)
+
+
+if __name__ == "__main__":
+    main()

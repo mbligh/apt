@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+group=$1
+apt-get -o APT::Update::Error-Mode=any update
+apt-get install -y --no-install-recommends /pkgs/*.deb
+python3 - "$group" <<'PY'
+import sys
+
+group = sys.argv[1]
+if group == "language":
+    import langcodes
+    import language_data
+    assert langcodes.Language.get("en").display_name() == "English"
+    assert langcodes.Language.get("en-US").to_tag() == "en-US"
+elif group == "execjs":
+    import execjs
+    assert execjs.eval("1+2") == 3
+elif group == "caption":
+    from pycaption import SRTReader, WebVTTWriter
+    parsed = SRTReader().read("1\n00:00:00,000 --> 00:00:01,000\nHello\n")
+    assert "Hello" in WebVTTWriter().write(parsed)
+elif group == "swagger":
+    from aiohttp import web
+    from aiohttp_swagger3 import SwaggerDocs
+    assert callable(SwaggerDocs) and web.Application()
+elif group == "subtitle":
+    import subtitle_filter
+    assert subtitle_filter.__file__.startswith("/usr/lib/python3/dist-packages/")
+else:
+    raise AssertionError(group)
+print("Runtime smoke passed:", group)
+PY
+apt-get check
+test -z "$(dpkg --audit)"
+test ! -e /usr/bin/pip3

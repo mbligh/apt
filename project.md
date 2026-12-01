@@ -28,6 +28,26 @@ source inputs and local changelog as artifacts. Skip published versions.
 Initial batch: urllib3, filelock, fonttools, rich-click, JWT, isodate and
 jsonpath-ng. Do not bypass build requirements or test failures. Initial results: rich-click and isodate published. Use official trixie-backports for debhelper 14 (PyJWT build), stable PyInstaller for jsonpath-ng's frozen app test, and a signed historical testing source index (2026-07-20) for the filelock 3.x constraint. PyJWT, filelock and jsonpath-ng are now published. Add Brotli (all four matching binary packages from one source build), ufolib2, skia-pathops, uharfbuzz and unicode-data to the independent backport matrix. Build and smoke images may resolve previously published, signed backports at normal APT priority. No testing binaries; no disabled package tests. Brotli and ufoLib2 published; Unicode data requires a shell-only smoke test (no Python runtime dependency). Retry urllib3 with the now-published Brotli. Add cython3, python3-aiohttp and python3-scrapy from forky and rebuild appdirs from signed bookworm source (removed from trixie). Skia and HarfBuzz native development dependency chains still require review.
 
+## New Python libraries absent from Debian stable
+
+Use packages/python-libraries/packages.json to describe individual upstream
+distributions, exact release artifact SHA-256 values, and package revisions.
+For pure Python use the published wheel for the one library (not its
+dependency closure); PyExecJS has only an sdist, so build its wheel with
+Debian's build tools without isolation or pip. Install each into normal
+/usr/lib/python3/dist-packages with Debian's python3-installer, derive APT
+Depends from Requires-Dist metadata, and retain license files and source
+inputs. No runtime wheel installation, private dependency trees, or venv.
+CI tests independent groups on clean trixie using signed backports and
+local .debs; only successfully tested packages are staged into backports.
+Language-data/langcodes are one group because they share a dependency.
+MARISA Trie has official Debian source (python-marisa-trie) and is backported
+separately to keep its C++ dependency system-managed. The first batch covers
+language-data, langcodes, PyExecJS, pycaption, aiohttp-swagger3 and
+subtitle-filter. Strict dependency conflicts remain visible; do not silently
+relax upstream requirements. No service plugins, DRM-related dependencies
+or other native extensions added in this batch.
+
 ## TwinVine CLI packaging preview
 
 Pinned Envied framework source, Debian 13 amd64 and system Python 3.13. All Python library dependencies are normal Debian packages; upstream pyproject.toml is parsed to generate version-ranged Depends and audit the available Debian APT candidates. No bundled wheels, pip, uv, virtualenv or dependency lockfile. Explicit name/extra mappings, no silent fallback for unavailable, incompatible or direct Git dependencies. CI audits stable plus official and signed mbligh backports, preferring the normal APT candidate and considering compatible lower-priority versions. Temporarily omit mypy and bandit as development-only tools; revisit if runtime tests fail. CI retains the full dependency audit on failure, builds only once other requirements are satisfied and tests clean APT installation and offline startup/removal. Standard Debian multimedia dependencies, non-root launcher, XDG state, disabled remote service retrieval, update checks and upstream setup installer. AST-based source guards. No GUI or service plugins yet, so ITVX/Channel 4 are not functional. No R2 publication until dependency gaps, redistribution/service review and validation are resolved. See packages/twinvine/README.md.
