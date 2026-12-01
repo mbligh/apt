@@ -5,7 +5,7 @@
 Build Debian requests 2.34.2-2 from authenticated forky source using only
 trixie binary build dependencies, keeping Debian patches and tests.
 Version 2.34.2-2~bpo13+mbligh1; clean trixie upgrade/CA trust/urllib3
-compatibility smoke test. Artifact only until a separate opt-in
+compatibility smoke test (standalone shell script with literal dpkg-query format strings and local HTTP request). Artifact only until a separate opt-in
 trixie-backports suite (NotAutomatic and ButAutomaticUpgrades) is implemented
 in the R2 publisher. Never publish replacements for core libraries in
 trixie/main by default.

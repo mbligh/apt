@@ -40,17 +40,9 @@ jobs:
       - name: Test upgrade on clean Debian 13
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD/dist:/pkgs:ro" debian:trixie sh -ec '
-            apt-get update
-            apt-get install -y --no-install-recommends python3-requests python3-requests-toolbelt python3-urllib3 python3-socks
-            python3 -c "import requests; print(requests.__version__)"
-            urllib_before=$(dpkg-query -W -f="${Version}" python3-urllib3)
-            apt-get install -y --no-install-recommends /pkgs/python3-requests_*.deb
-            test "$(dpkg-query -W -f="${Version}" python3-urllib3)" = "$urllib_before"
-            python3 -W error -c "import requests, urllib3, requests_toolbelt, socks; assert requests.__version__ == \"2.34.2\"; assert requests.certs.where() == \"/etc/ssl/certs/ca-certificates.crt\"; assert requests.Session().prepare_request(requests.Request(\"GET\", \"https://example.com\")).url == \"https://example.com/\"; print(requests.__version__, urllib3.__version__)"
-            apt-get check
-            dpkg --audit
-          '
+          docker run --rm -v "$PWD/dist:/pkgs:ro" \
+            -v "$PWD/packages/requests-backport/smoke:/smoke:ro" \
+            debian:trixie sh /smoke
       - uses: actions/upload-artifact@v6
         with:
           name: requests-backport-preview

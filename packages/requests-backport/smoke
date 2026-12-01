@@ -1,0 +1,51 @@
+#!/bin/sh
+# Run in a disposable Debian 13 container. Keep shell expansion out of
+# dpkg-query's literal format strings.
+set -eu
+apt-get update
+apt-get install -y --no-install-recommends python3-requests python3-requests-toolbelt python3-urllib3 python3-socks
+python3 -c 'import requests; print("Before upgrade:", requests.__version__)'
+urllib_before=$(dpkg-query -W -f='${Version}' python3-urllib3)
+test -n "$urllib_before"
+apt-get install -y --no-install-recommends /pkgs/python3-requests_*.deb
+test "$(dpkg-query -W -f='${Version}' python3-urllib3)" = "$urllib_before"
+python3 -W error - <<'PY'
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import requests
+import urllib3
+import requests_toolbelt
+import socks
+
+assert requests.__version__ == "2.34.2", requests.__version__
+assert requests.certs.where() == "/etc/ssl/certs/ca-certificates.crt", requests.certs.where()
+assert requests.Session().prepare_request(
+    requests.Request("GET", "https://example.com")
+).url == "https://example.com/"
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"ok")
+
+
+with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.get(f"http://127.0.0.1:{server.server_port}/", timeout=5)
+            response.raise_for_status()
+            assert response.content == b"ok"
+    finally:
+        server.shutdown()
+        thread.join()
+
+print("After upgrade:", requests.__version__, "urllib3:", urllib3.__version__)
+PY
+apt-get check
+test -z "$(dpkg --audit)"
