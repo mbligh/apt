@@ -7,6 +7,14 @@ on:
         description: Optional build run ID (blank retries all pending uploads)
         type: string
         required: false
+      suite:
+        description: Repository suite (blank run ID reconciles this suite)
+        type: choice
+        options:
+          - trixie
+          - trixie-backports
+        default: trixie
+        required: false
 
 permissions:
   contents: read
@@ -23,6 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment: github-pages
     env:
+      APT_SUITE: ${{ inputs.suite || 'trixie' }}
       R2_BUCKET: mbligh-apt
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -41,6 +50,7 @@ jobs:
           python3 -m py_compile scripts/r2-publish
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dpkg-dev apt-utils gnupg curl
+          python3 scripts/test-r2-publish
           aws --version
           echo "R2_ENDPOINT=https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" >> "$GITHUB_ENV"
       - name: Index staged R2 objects and sign APT metadata
@@ -57,9 +67,26 @@ jobs:
       - name: Verify public signed APT repository
         run: |
           set -euo pipefail
-          curl -fLsS --retry 3 https://apt.mbligh.org/dists/trixie/InRelease -o /tmp/r2-InRelease
+          curl -fLsS --retry 3 "https://apt.mbligh.org/dists/$APT_SUITE/InRelease" -o /tmp/r2-InRelease
           curl -fLsS --retry 3 https://apt.mbligh.org/mbligh-archive-keyring.gpg -o /tmp/r2-keyring.gpg
           gpg --no-default-keyring --keyring /tmp/r2-keyring.gpg --verify /tmp/r2-InRelease
           sudo install -m 0644 /tmp/r2-keyring.gpg /usr/share/keyrings/mbligh-r2.gpg
-          echo 'deb [signed-by=/usr/share/keyrings/mbligh-r2.gpg] https://apt.mbligh.org trixie main' | sudo tee /etc/apt/sources.list.d/mbligh-r2.list
-          sudo apt-get update
+          if [[ "$APT_SUITE" == trixie-backports ]]; then
+            grep -qx 'NotAutomatic: yes' /tmp/r2-InRelease
+            grep -qx 'ButAutomaticUpgrades: yes' /tmp/r2-InRelease
+            docker run --rm -v /tmp/r2-keyring.gpg:/usr/share/keyrings/mbligh-r2.gpg:ro debian:trixie sh -ec '
+              apt-get update -qq
+              apt-get install -y --no-install-recommends ca-certificates python3-requests
+              before=$(dpkg-query -W python3-requests | cut -f2)
+              echo "deb [signed-by=/usr/share/keyrings/mbligh-r2.gpg] https://apt.mbligh.org trixie-backports main" > /etc/apt/sources.list.d/mbligh-backports.list
+              apt-get -o APT::Update::Error-Mode=any update -qq
+              apt-cache policy | grep -E "^ *100 +https://apt.mbligh.org trixie-backports/main"
+              test "$(apt-cache policy python3-requests | sed -n "s/^ *Candidate: //p")" = "$before"
+              apt-get -s upgrade
+              apt-get install -y --no-install-recommends python3-requests/trixie-backports
+              python3 -c "import requests; print(requests.__version__)"
+            '
+          else
+            echo 'deb [signed-by=/usr/share/keyrings/mbligh-r2.gpg] https://apt.mbligh.org trixie main' | sudo tee /etc/apt/sources.list.d/mbligh-r2.list
+            sudo apt-get update
+          fi

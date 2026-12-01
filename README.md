@@ -84,6 +84,30 @@ gpg --with-colons --fingerprint
 
 **Security:** The archive signing private key is a deployment credential. A compromised repository workflow or GitHub Actions secret can compromise clients trusting this archive. Verify the public-key fingerprint independently before configuring clients.
 
+## Optional backports
+
+Existing clients keep using trixie/main. To opt in to newer system libraries,
+add a separate source using the same verified archive key:
+
+```sh
+sudo tee /etc/apt/sources.list.d/mbligh-backports.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://apt.mbligh.org
+Suites: trixie-backports
+Components: main
+Signed-By: /usr/share/keyrings/mbligh-archive-keyring.gpg
+EOF
+sudo apt update
+apt-cache policy python3-requests
+sudo apt install python3-requests/trixie-backports
+```
+
+The signed Release has NotAutomatic and ButAutomaticUpgrades set to yes,
+so backports have priority 100 and ordinary upgrades do not select them
+over stable packages at priority 500. Already installed backports can
+receive updates. This is a separate suite, not the official Debian archive.
+The publisher accepts a suite input; the default remains trixie.
+
 ## Client setup
 
 After Pages is deployed, download the public key from the published repository URL, **verify its fingerprint against the original key**, then install it:

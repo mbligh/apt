@@ -1,7 +1,8 @@
-name: Build Requests backport preview
+name: Build Requests backport
 
 permissions:
   contents: read
+  actions: write
 
 on:
   push:
@@ -18,11 +19,44 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    environment: github-pages
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check published backport version
+        id: preflight
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          . packages/requests-backport/version
+          code=$(curl -LsS --retry 3 -o /tmp/backport-Packages.gz -w '%{http_code}' https://apt.mbligh.org/dists/trixie-backports/main/binary-amd64/Packages.gz)
+          case "$code" in
+            404) ;;
+            200)
+              gzip -cd /tmp/backport-Packages.gz > /tmp/backport-Packages
+              grep -q '^Package: ' /tmp/backport-Packages
+              published=$(awk 'BEGIN {RS=""; FS="\n"} {p=v=""; for(i=1;i<=NF;i++){if($i~/^Package: /)p=substr($i,10);if($i~/^Version: /)v=substr($i,10)} if(p=="python3-requests") print v}' /tmp/backport-Packages)
+              for old in $published; do
+                if dpkg --compare-versions "$old" ge "$VERSION"; then
+                  if [[ "$old" == "$VERSION" && "$GITHUB_EVENT_NAME" == push ]]; then
+                    git cat-file -e "${BEFORE_SHA}^{commit}"
+                    if ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/requests-backport/build.sh packages/requests-backport/version; then
+                      echo "::error::Bump the Debian version for Requests recipe changes"
+                      exit 1
+                    fi
+                  fi
+                  echo "build=false" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+              done ;;
+            *) echo "::error::Unexpected backports index HTTP $code"; exit 1 ;;
+          esac
+          echo "build=true" >> "$GITHUB_OUTPUT"
       - name: Build against Debian 13, with testing source only
+        if: steps.preflight.outputs.build == 'true'
         run: |
           set -euo pipefail
           . packages/requests-backport/version
@@ -38,15 +72,51 @@ jobs:
             -v "$PWD:/work" -w /work requests-backport-builder \
             sh packages/requests-backport/build.sh
       - name: Test upgrade on clean Debian 13
+        if: steps.preflight.outputs.build == 'true'
         run: |
           set -euo pipefail
           docker run --rm -v "$PWD/dist:/pkgs:ro" \
             -v "$PWD/packages/requests-backport/smoke:/smoke:ro" \
             debian:trixie sh /smoke
       - uses: actions/upload-artifact@v6
+        if: steps.preflight.outputs.build == 'true'
         with:
           name: requests-backport-preview
           path: dist/*
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+
+      - name: Test suite separation
+        if: steps.preflight.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils gnupg
+          python3 scripts/test-r2-publish
+
+      - name: Stage immutable backport
+        if: steps.preflight.outputs.build == 'true'
+        id: stage
+        env:
+          APT_SUITE: trixie-backports
+          R2_BUCKET: mbligh-apt
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+        run: |
+          set -euo pipefail
+          for value in R2_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            test -n "${!value}" || { echo "::error::Missing R2 upload secret: $value"; exit 1; }
+          done
+          python3 scripts/r2-publish stage "$GITHUB_RUN_ID"
+
+      - name: Request signed backports index update
+        if: steps.stage.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run publish-r2.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            --field "run_id=$GITHUB_RUN_ID" --field suite=trixie-backports

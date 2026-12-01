@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Exercise real package/index/signature generation without R2 credentials."""
+import gzip
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
+
+SCRIPT = Path(__file__).resolve().with_name("r2-publish")
+
+
+def load(suite, store, dist):
+    with patch.dict(os.environ, {"APT_SUITE": suite}):
+        module = runpy.run_path(str(SCRIPT))
+    ns = module["stage"].__globals__
+    ns["DIST"] = dist
+
+    def get(key, dest):
+        if key not in store:
+            return False
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(store[key])
+        return True
+
+    def put(path, key, *, cache=None, immutable=False, metadata=None):
+        if immutable and key in store:
+            return False
+        store[key] = Path(path).read_bytes()
+        return True
+
+    def head(key):
+        if key not in store:
+            return None
+        return {"ContentLength": len(store[key]), "Metadata": {}}
+
+    def aws(*args, **kwargs):
+        if args[:2] == ("s3api", "list-objects-v2"):
+            prefix = args[args.index("--prefix") + 1]
+            return SimpleNamespace(stdout=json.dumps({"Contents": [
+                {"Key": key} for key in store if key.startswith(prefix)
+            ]}))
+        if args[:2] == ("s3api", "delete-object"):
+            del store[args[args.index("--key") + 1]]
+            return SimpleNamespace()
+        raise AssertionError(args)
+
+    ns.update(get=get, put=put, head=head, aws=aws)
+    return ns
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    home = root / "gnupg"
+    home.mkdir(mode=0o700)
+    payload = root / "payload"
+    (payload / "DEBIAN").mkdir(parents=True)
+    (payload / "DEBIAN/control").write_text(
+        "Package: fixture\nVersion: 1-1\nArchitecture: all\n"
+        "Maintainer: test <test@example.invalid>\nDescription: Test fixture\n"
+    )
+    dist = root / "dist"
+    dist.mkdir()
+    run("dpkg-deb", "--build", "--root-owner-group", str(payload),
+        str(dist / "fixture_1-1_all.deb"))
+    with patch.dict(os.environ, {"GNUPGHOME": str(home)}):
+        run("gpg", "--batch", "--pinentry-mode", "loopback", "--passphrase", "",
+            "--quick-generate-key", "APT test <test@example.invalid>", "ed25519", "sign", "0")
+        keys = subprocess.check_output(["gpg", "--batch", "--with-colons",
+                                        "--list-secret-keys"], text=True)
+        os.environ["SIGNING_FINGERPRINT"] = next(
+            line.split(":")[9] for line in keys.splitlines() if line.startswith("fpr:"))
+        store = {}
+        main = load("trixie", store, dist)
+        backports = load("trixie-backports", store, dist)
+        assert main["stage"]("10")
+        assert backports["stage"]("11")
+        assert main["pending_keys"]("") == ["pending/10.json"]
+        assert backports["pending_keys"]("") == ["pending/trixie-backports/11.json"]
+        main["index"]("")
+        main_snapshot = {k: v for k, v in store.items()
+                         if k.startswith(("dists/trixie/", "pool/main/"))}
+        assert main_snapshot
+        assert "pending/trixie-backports/11.json" in store
+        # Simulate interrupted publication after the unsigned index was uploaded.
+        pending = store["pending/trixie-backports/11.json"]
+        backports["index"]("")
+        assert all(store[k] == v for k, v in main_snapshot.items())
+        assert "pool/backports/fixture_1-1_all.deb" in store
+        assert "pending/trixie-backports/11.json" not in store
+        prefix = "dists/trixie-backports/"
+        release = store[prefix + "Release"].decode()
+        assert "Suite: trixie-backports\n" in release
+        assert "NotAutomatic: yes\n" in release
+        assert "ButAutomaticUpgrades: yes\n" in release
+        assert b"NotAutomatic: yes" not in store["dists/trixie/Release"]
+        assert b"Filename: pool/backports/" in gzip.decompress(
+            store[prefix + "main/binary-amd64/Packages.gz"])
+        assert b"pool/backports/" not in store["dists/trixie/main/binary-amd64/Packages"]
+        signed = root / "InRelease"
+        signed.write_bytes(store[prefix + "InRelease"])
+        run("gpg", "--verify", str(signed))
+        del store[prefix + "InRelease"]
+        store["pending/trixie-backports/11.json"] = pending
+        backports["index"]("11")
+        assert prefix + "InRelease" in store
+        assert "pending/trixie-backports/11.json" not in store
+        assert not backports["stage"]("12")
+        assert all(store[k] == v for k, v in main_snapshot.items())
+        print("Suite separation, signing, immutable objects and pending replay passed")

@@ -12,11 +12,8 @@ the original source inputs. A clean trixie upgrade test checks system CA
 trust, requests-toolbelt, socks, and retention of stable urllib3. This is
 not a comprehensive reverse-dependency test.
 
-The workflow uploads a preview artifact only. Do NOT publish this under
-the existing trixie/main suite: that would make it a candidate for normal
-upgrades on every subscribed machine. The intended publication is a
-separate trixie-backports suite with Release fields NotAutomatic: yes and
-ButAutomaticUpgrades: yes. Clients must opt in via a separate source entry.
-This is safer than relying on each machine to pin a component. The existing
-R2 index publisher currently supports only trixie/main; suite-aware staging
-and signing need to be implemented and tested before publication.
+After clean upgrade tests and the suite-separation tests pass, the workflow
+stages the package only under pool/backports and dispatches the signed
+trixie-backports publisher. It never stages in trixie/main. Existing clients
+must opt in using a separate source entry; Release flags NotAutomatic and
+ButAutomaticUpgrades give priority 100. See the repository README.

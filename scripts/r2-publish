@@ -21,7 +21,15 @@ ENDPOINT = os.environ.get("R2_ENDPOINT") or (
 SOURCE = os.environ.get("APT_MIGRATION_URL", "https://apt.mbligh.org").rstrip("/")
 DIST = Path("dist")
 STATE = "publish-state.json"
-INDEX = "dists/trixie/main/binary-amd64/Packages"
+SUITE = os.environ.get("APT_SUITE", "trixie")
+if SUITE not in {"trixie", "trixie-backports"}:
+    raise ValueError("Unsupported APT suite: " + SUITE)
+BACKPORTS = SUITE == "trixie-backports"
+DIST_PREFIX = f"dists/{SUITE}"
+BINARY = DIST_PREFIX + "/main/binary-amd64"
+INDEX = BINARY + "/Packages"
+POOL = "pool/backports/" if BACKPORTS else "pool/main/"
+PENDING = "pending/trixie-backports/" if BACKPORTS else "pending/"
 
 
 def run(*args, **kwargs):
@@ -107,6 +115,8 @@ def download_source(path):
 
 
 def bootstrap():
+    if BACKPORTS:
+        raise RuntimeError("Backports is a new archive, not a migration target")
     if read_state() is not None:
         print("R2 publication already initialized; no migration needed")
         return
@@ -132,7 +142,7 @@ def deb_stanza(deb):
     metadata = run("dpkg-deb", "-f", str(deb), capture_output=True, text=True).stdout.strip()
     metadata = "\n".join(line for line in metadata.splitlines()
                          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*:\s*", line))
-    filename = "pool/main/" + deb.name
+    filename = POOL + deb.name
     return {"Filename": filename, "SHA256": digest(deb)}, (
         metadata + "\nFilename: " + filename +
         "\nSize: " + str(deb.stat().st_size) +
@@ -174,8 +184,8 @@ def load_index(temp):
     if get(INDEX, old_index):
         return {f["Filename"]: (f, e)
                 for f, e in stanzas(old_index.read_bytes())}
-    if read_state() is not None:
-        raise RuntimeError("R2 manifest exists but Packages index is absent")
+    if (not BACKPORTS and read_state() is not None) or head(DIST_PREFIX + "/InRelease") is not None:
+        raise RuntimeError("Published archive exists but Packages index is absent")
     return {}
 
 
@@ -218,7 +228,7 @@ def stage(run_id):
         if not pending:
             print("No changed packages to publish")
             return False
-        marker = "pending/" + run_id + ".json"
+        marker = PENDING + run_id + ".json"
         manifest = temp / "manifest.json"
         manifest.write_text(json.dumps({"version": 1, "run_id": run_id,
                                         "entries": pending}, sort_keys=True) + "\n")
@@ -234,11 +244,11 @@ def pending_keys(run_id):
     if run_id:
         if not re.fullmatch(r"[0-9]+", run_id):
             raise ValueError("index requires numeric build run ID")
-        return ["pending/" + run_id + ".json"]
+        return [PENDING + run_id + ".json"]
     result = aws("s3api", "list-objects-v2", "--bucket", BUCKET,
-                 "--prefix", "pending/", "--output", "json", capture=True)
+                 "--prefix", PENDING, "--output", "json", capture=True)
     return sorted(x["Key"] for x in json.loads(result.stdout).get("Contents", [])
-                  if re.fullmatch(r"pending/[0-9]+\.json", x["Key"]))
+                  if re.fullmatch(re.escape(PENDING) + r"[0-9]+\.json", x["Key"]))
 
 
 def retire_pending(keys):
@@ -261,7 +271,7 @@ def index(run_id):
                 continue
             data = json.loads(path.read_text())
             if (data.get("version") != 1 or
-                    marker != "pending/" + str(data.get("run_id")) + ".json" or
+                    marker != PENDING + str(data.get("run_id")) + ".json" or
                     not isinstance(data.get("entries"), list)):
                 raise RuntimeError("Invalid pending manifest: " + marker)
             markers.append(marker)
@@ -277,7 +287,7 @@ def index(run_id):
             key, sha, size, stanza = (
                 item["key"], item["sha256"], item["size"], item["stanza"])
             if (not isinstance(key, str) or
-                    not re.fullmatch(r"pool/main/[A-Za-z0-9][A-Za-z0-9+._:%~-]*\.deb", key) or
+                    not re.fullmatch(re.escape(POOL) + r"[A-Za-z0-9][A-Za-z0-9+._:%~-]*\.deb", key) or
                     ".." in key or
                     not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha) or
                     not isinstance(size, int) or size <= 0):
@@ -302,11 +312,10 @@ def index(run_id):
         if not entries:
             raise RuntimeError("Refusing to publish empty APT repository")
         if not added:
-            print("All pending packages are already indexed")
-            retire_pending(markers)
-            return
+            # An interrupted publish may have updated Packages but not InRelease.
+            print("Reconciling signed metadata for already indexed pending packages")
         site = temp / "site"
-        binary = site / "dists/trixie/main/binary-amd64"
+        binary = site / BINARY
         binary.mkdir(parents=True)
         index = binary / "Packages"
         index.write_text("".join(e + "\n\n" for _, e in (
@@ -318,27 +327,36 @@ def index(run_id):
 
         # Immutable indexes are uploaded before any mutable metadata.
         for path in (index, gz):
-            key = ("dists/trixie/main/binary-amd64/by-hash/SHA256/" + digest(path))
+            key = BINARY + "/by-hash/SHA256/" + digest(path)
             put(path, key, immutable=True, cache="public, max-age=31536000, immutable")
 
         config = temp / "release.conf"
         config.write_text(
             'APT::FTPArchive::Release::Origin "mbligh";\n'
             'APT::FTPArchive::Release::Label "mbligh";\n'
-            'APT::FTPArchive::Release::Suite "trixie";\n'
-            'APT::FTPArchive::Release::Codename "trixie";\n'
+            f'APT::FTPArchive::Release::Suite "{SUITE}";\n'
+            f'APT::FTPArchive::Release::Codename "{SUITE}";\n'
             'APT::FTPArchive::Release::Architectures "amd64";\n'
             'APT::FTPArchive::Release::Components "main";\n'
-            'APT::FTPArchive::Release::Acquire-By-Hash "yes";\n')
-        release_dir = site / "dists/trixie"
+            'APT::FTPArchive::Release::Acquire-By-Hash "yes";\n'
+            + ('APT::FTPArchive::Release::NotAutomatic "yes";\n'
+               'APT::FTPArchive::Release::ButAutomaticUpgrades "yes";\n' if BACKPORTS else ""))
+        release_dir = site / DIST_PREFIX
         release = release_dir / "Release"
         with release.open("w") as out:
-            run("apt-ftparchive", "-c", str(config.resolve()), "release", "dists/trixie", cwd=site, stdout=out)
+            run("apt-ftparchive", "-c", str(config.resolve()), "release", DIST_PREFIX, cwd=site, stdout=out)
         # apt-ftparchive generates paths relative to cwd: run from site/ below if necessary.
         value = release.read_text()
-        value = value.replace("dists/trixie/main/", "main/")
+        value = value.replace(DIST_PREFIX + "/main/", "main/")
         if "Acquire-By-Hash: yes" not in value:
             value += "Acquire-By-Hash: yes\n"
+        if BACKPORTS:
+            for field in ("NotAutomatic", "ButAutomaticUpgrades"):
+                matches = re.findall(rf"^{field}:\s*(\S+)\s*$", value, re.M)
+                if not matches:
+                    value += f"{field}: yes\n"
+                elif matches != ["yes"]:
+                    raise RuntimeError("Invalid backports Release field: " + field)
         release.write_text(value)
         fingerprint = os.environ["SIGNING_FINGERPRINT"]
         inrelease = release_dir / "InRelease"

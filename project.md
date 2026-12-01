@@ -1,14 +1,21 @@
 # mbligh apt repository — project outline
 
-## Requests backport preview
+## Requests backport and opt-in APT suite
 
 Build Debian requests 2.34.2-2 from authenticated forky source using only
-trixie binary build dependencies, keeping Debian patches and tests.
-Version 2.34.2-2~bpo13+mbligh1; clean trixie upgrade/CA trust/urllib3
-compatibility smoke test (standalone shell script with literal dpkg-query format strings and local HTTP request). Artifact only until a separate opt-in
-trixie-backports suite (NotAutomatic and ButAutomaticUpgrades) is implemented
-in the R2 publisher. Never publish replacements for core libraries in
-trixie/main by default.
+trixie binary build dependencies, retaining Debian patches and tests.
+Version 2.34.2-2~bpo13+mbligh1; clean upgrade/CA trust/urllib3/local HTTP
+smoke test passed. Publish only to trixie-backports/main, never trixie/main.
+The existing signed R2 publisher supports APT_SUITE=trixie-backports,
+separate pool/backports and pending/trixie-backports manifests, priority-100
+Release flags NotAutomatic and ButAutomaticUpgrades, shared signing key,
+immutable objects and serialized index publication. The default main
+paths and existing package workflows are unchanged. CI tests both suites
+with fake R2 and real GPG/index generation before staging, and checks
+normal Requests candidate selection and explicit backport installation
+in a fresh trixie container after publication. Skip already-published
+versions; bump the revision for recipe changes. Manual recovery: dispatch
+publish-r2.yml with suite=trixie-backports and original run_id or blank.
 
 ## TwinVine CLI packaging preview
 
