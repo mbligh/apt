@@ -40,7 +40,7 @@ found=0
 for deb in ./*.deb; do
     package=$(dpkg-deb -f "$deb" Package)
     case "$package" in
-        libharfbuzz0b|libharfbuzz-dev|libharfbuzz-bin|libharfbuzz-cairo0|libharfbuzz-gobject0|libharfbuzz-icu0|libharfbuzz-subset0|gir1.2-harfbuzz-0.0|libharfbuzz-doc) ;;
+        libharfbuzz0b|libharfbuzz-dev|libharfbuzz-bin|libharfbuzz-cairo0|libharfbuzz-gobject0|libharfbuzz-icu0|libharfbuzz-subset0|libharfbuzz-gpu0|libharfbuzz-raster0|libharfbuzz-vector0|gir1.2-harfbuzz-0.0|libharfbuzz-doc) ;;
         *) continue ;;
     esac
     test "$(dpkg-deb -f "$deb" Version)" = "$version"
@@ -50,9 +50,9 @@ for deb in ./*.deb; do
     found=$((found + 1))
 done
 # Do not stage only part of the ABI family.
-for package in libharfbuzz0b libharfbuzz-dev libharfbuzz-bin libharfbuzz-cairo0 libharfbuzz-gobject0 libharfbuzz-icu0 libharfbuzz-subset0 gir1.2-harfbuzz-0.0; do
+for package in libharfbuzz0b libharfbuzz-dev libharfbuzz-bin libharfbuzz-cairo0 libharfbuzz-gobject0 libharfbuzz-icu0 libharfbuzz-subset0 libharfbuzz-gpu0 libharfbuzz-raster0 libharfbuzz-vector0 gir1.2-harfbuzz-0.0; do
     set -- "$out/$package"_*.deb
     test "$#" = 1
     test -f "$1"
 done
-test "$found" -ge 8
+test "$found" -ge 11

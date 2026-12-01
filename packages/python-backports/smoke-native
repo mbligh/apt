@@ -1,0 +1,107 @@
+#!/bin/sh
+set -eu
+binary=$1
+module=$2
+expected=$3
+apt-get -o APT::Update::Error-Mode=any update
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+case "$module" in
+    harfbuzz_native)
+        apt-get install -y --no-install-recommends libharfbuzz-dev libharfbuzz-bin \
+            libpango-1.0-0 libpangoft2-1.0-0 gir1.2-harfbuzz-0.0 fonts-dejavu-core \
+            gcc libc6-dev pkgconf
+        ;;
+    spirv_native) apt-get install -y --no-install-recommends spirv-tools ;;
+    spirv_headers) apt-get install -y --no-install-recommends spirv-headers ;;
+    skia_native) ;;
+    *) exit 1 ;;
+esac
+apt-get install -y --no-remove --no-install-recommends /pkgs/*.deb
+check_version() {
+    test "$(dpkg-query -W -f='${Version}' "$1")" = "$expected"
+}
+check_version "$binary"
+case "$module" in
+    harfbuzz_native)
+        for package in libharfbuzz0b libharfbuzz-dev libharfbuzz-bin \
+            libharfbuzz-cairo0 libharfbuzz-gobject0 libharfbuzz-icu0 \
+            libharfbuzz-subset0 libharfbuzz-gpu0 libharfbuzz-raster0 \
+            libharfbuzz-vector0 gir1.2-harfbuzz-0.0; do
+            check_version "$package"
+        done
+        cat > "$tmp/check.c" <<'C'
+#include <hb.h>
+#include <stdio.h>
+int main(void) {
+    if (!hb_version_atleast(14, 3, 0)) return 1;
+    hb_buffer_t *buf = hb_buffer_create();
+    hb_buffer_add_utf8(buf, "test", -1, 0, -1);
+    if (hb_buffer_get_length(buf) != 4) return 2;
+    hb_buffer_destroy(buf);
+    puts(hb_version_string());
+    return 0;
+}
+C
+        gcc "$tmp/check.c" -o "$tmp/check" $(pkg-config --cflags --libs harfbuzz)
+        "$tmp/check"
+        font=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+        test -s "$font"
+        hb-shape "$font" office > "$tmp/shaped"
+        cat "$tmp/shaped"
+        grep -q 'ffi' "$tmp/shaped"
+        hb-subset "$font" --text=office --output-file="$tmp/subset.ttf"
+        test -s "$tmp/subset.ttf"
+        for package in libpango-1.0-0 libpangoft2-1.0-0; do
+            library=$(dpkg-query -L "$package" | grep -E '/lib[^/]+\.so\.[0-9.]+$' | head -n 1)
+            test -n "$library"
+            ldd -r "$library" > "$tmp/ldd"
+            if grep -Eq 'not found|undefined symbol' "$tmp/ldd"; then
+                cat "$tmp/ldd"
+                exit 1
+            fi
+        done
+        ;;
+    skia_native)
+        check_version libskia146
+        dpkg-query -L libskia-dev | grep -E '/SkPath\.h$'
+        library=$(dpkg-query -L libskia146 | grep -E '/libskia\.so(\.[0-9]+)+$' | head -n 1)
+        test -n "$library"
+        ldd -r "$library" > "$tmp/ldd"
+        if grep -Eq 'not found|undefined symbol' "$tmp/ldd"; then cat "$tmp/ldd"; exit 1; fi
+        apt-get install -y --no-install-recommends python3
+        python3 - "$library" <<'PY'
+import ctypes
+import os
+import sys
+ctypes.CDLL(sys.argv[1], mode=os.RTLD_NOW)
+print("Skia shared library loads successfully")
+PY
+        ;;
+    spirv_headers)
+        test -s /usr/include/spirv/unified1/spirv.h
+        test -s /usr/include/spirv/unified1/spirv.core.grammar.json
+        ;;
+    spirv_native)
+        for package in spirv-tools spirv-tools-dev spirv-tools-headers; do
+            check_version "$package"
+        done
+        spirv-val --version
+        cat > "$tmp/shader.spvasm" <<'SPV'
+               OpCapability Shader
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint GLCompute %main "main"
+               OpExecutionMode %main LocalSize 1 1 1
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+       %main = OpFunction %void None %fn
+      %label = OpLabel
+               OpReturn
+               OpFunctionEnd
+SPV
+        spirv-as --target-env vulkan1.0 "$tmp/shader.spvasm" -o "$tmp/shader.spv"
+        spirv-val --target-env vulkan1.0 "$tmp/shader.spv"
+        ;;
+esac
+apt-get check
+test -z "$(dpkg --audit)"

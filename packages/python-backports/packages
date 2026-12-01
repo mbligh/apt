@@ -29,3 +29,7 @@ python3-trove-classifiers trove-classifiers 2026.9.21.13 - trove_classifiers 1
 
 # Match the libharfbuzz-dev minimum required by uharfbuzz.
 libharfbuzz-dev harfbuzz 14.3.0 15 harfbuzz_native 1
+
+# Skia's build uses the split SPIR-V tools packages from testing.
+spirv-headers spirv-headers 1.6.1 - spirv_headers 1
+spirv-tools-dev spirv-tools 2026.3 - spirv_native 1

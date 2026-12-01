@@ -96,3 +96,7 @@ versions, compiles a C program against installed headers, shapes and
 subsets a font, and checks the installed Pango libraries for unresolved
 symbols. The uharfbuzz builder explicitly selects the new development
 and runtime family once published. No bypass of upstream package tests.
+
+## Native library and smoke-test corrections
+
+Cython is published. HarfBuzz compiled successfully; include its three new GPU, raster and vector shared libraries in the matching package batch. The previous shared smoke script was corrupted; restore its Python tests, separate native smoke tests, and syntax-check all scripts before starting matrix jobs. MARISA's malformed-file tests accept the exact older libmarisa header rejection message in addition to the newer error text. Keep all tests enabled. Skia requires the split SPIR-V tools/dev/headers family; add that and its prerequisite spirv-headers from Debian source, and smoke-test assembly and validation of a minimal shader.

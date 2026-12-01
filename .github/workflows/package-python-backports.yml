@@ -21,6 +21,11 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Validate build and smoke script syntax
+        run: |
+          for script in packages/python-backports/build* packages/python-backports/smoke* packages/python-backports/resolve; do
+            sh -n "$script"
+          done
       - id: plan
         run: |
           python3 - <<'PY'
@@ -97,7 +102,9 @@ jobs:
                 if ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build || \
                        { [[ "$SOURCE" == brotli ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-brotli; } || \
                        { [[ "$SOURCE" == libskia ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-skia; } || \
-                       { [[ "$SOURCE" == harfbuzz ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-harfbuzz; }; then
+                       { [[ "$SOURCE" == harfbuzz ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-harfbuzz; } || \
+                       { [[ "$SOURCE" == spirv-tools ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-spirv; } || \
+                       { [[ "$SOURCE" == python-marisa-trie ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-marisa; }; then
                   echo "::error::Bump the backport revision for packaging changes"
                   exit 1
                 fi
@@ -133,9 +140,12 @@ jobs:
                     libharfbuzz-dev/trixie-backports libharfbuzz0b/trixie-backports \
                     libharfbuzz-cairo0/trixie-backports libharfbuzz-gobject0/trixie-backports \
                     libharfbuzz-icu0/trixie-backports libharfbuzz-subset0/trixie-backports \
-                    gir1.2-harfbuzz-0.0/trixie-backports ;; \
+                    gir1.2-harfbuzz-0.0/trixie-backports \
+                    libharfbuzz-gpu0/trixie-backports libharfbuzz-raster0/trixie-backports libharfbuzz-vector0/trixie-backports ;; \
                 skia-pathops) apt-get install -y --no-install-recommends cython3/trixie-backports libskia-dev/trixie-backports libskia146/trixie-backports ;; \
                 fonttools) apt-get install -y --no-install-recommends python3-ufolib2/trixie-backports unicode-data/trixie-backports ;; \
+                spirv-tools) apt-get install -y --no-install-recommends spirv-headers/trixie-backports ;; \
+                libskia) apt-get install -y --no-install-recommends spirv-tools-dev/trixie-backports spirv-tools/trixie-backports spirv-tools-headers/trixie-backports ;; \
               esac \
               && apt-get build-dep -y "$SOURCE=$SOURCE_VERSION"
           EOF
@@ -145,6 +155,8 @@ jobs:
             brotli) builder=build-brotli ;;
             libskia) builder=build-skia ;;
             harfbuzz) builder=build-harfbuzz ;;
+            spirv-tools) builder=build-spirv ;;
+            python-marisa-trie) builder=build-marisa ;;
           esac
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/work" -w /work backport-builder \
@@ -161,8 +173,10 @@ jobs:
           RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
               && sh /tmp/apt-sources
           EOF
+          smoke=smoke
+          case "$MODULE" in harfbuzz_native|skia_native|spirv_native|spirv_headers) smoke=smoke-native ;; esac
           docker run --rm -v "$PWD/dist:/pkgs:ro" \
-            -v "$PWD/packages/python-backports/smoke:/smoke:ro" backport-smoke \
+            -v "$PWD/packages/python-backports/$smoke:/smoke:ro" backport-smoke \
             sh /smoke "$BINARY" "$MODULE" "$VERSION"
       - name: Retain source inputs
         if: steps.version.outputs.build == 'true'
