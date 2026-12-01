@@ -50,3 +50,15 @@ aiohttp and Scrapy from current testing and appdirs from oldstable source.
 The latter is an unmaintained upstream project; prefer a tested migration to
 platformdirs if upstream permits it. Native Skia and HarfBuzz backports
 remain unresolved; do not silently substitute incompatible versions.
+
+## APT version selection
+
+Install explicitly required backport packages using package/suite syntax.
+Do not use a suite-wide target for the entire build environment: that
+pulled a newer libelf without its matching libdw/libdebuginfod in Cython.
+Choose the backported debhelper and libdebhelper-perl only. Select Brotli
+and its matching runtime for urllib3/Scrapy; Cython for native bindings;
+and ufoLib2/Unicode data for FontTools. Scrapy also needs the Debian
+python-sphinx-scrapy documentation extension. These changes preserve the
+normal priority-100 setting and all package tests. Dependent builds can
+still fail until the prerequisite packages are published.

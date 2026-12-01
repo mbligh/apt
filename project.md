@@ -26,7 +26,7 @@ checks clean trixie upgrades and API imports. Successful independent
 matrix jobs are staged as a batch to trixie-backports; retain original
 source inputs and local changelog as artifacts. Skip published versions.
 Initial batch: urllib3, filelock, fonttools, rich-click, JWT, isodate and
-jsonpath-ng. Do not bypass build requirements or test failures. Initial results: rich-click and isodate published. Use official trixie-backports for debhelper 14 (PyJWT build), stable PyInstaller for jsonpath-ng's frozen app test, and a signed historical testing source index (2026-07-20) for the filelock 3.x constraint. PyJWT, filelock and jsonpath-ng are now published. Add Brotli (all four matching binary packages from one source build), ufolib2, skia-pathops, uharfbuzz and unicode-data to the independent backport matrix. Build and smoke images may resolve previously published, signed backports at normal APT priority. No testing binaries; no disabled package tests. Brotli and ufoLib2 published; Unicode data requires a shell-only smoke test (no Python runtime dependency). Retry urllib3 with the now-published Brotli. Add cython3, python3-aiohttp and python3-scrapy from forky and rebuild appdirs from signed bookworm source (removed from trixie). Skia and HarfBuzz native development dependency chains still require review.
+jsonpath-ng. Do not bypass build requirements or test failures. Initial results: rich-click and isodate published. Use official trixie-backports for debhelper 14 (PyJWT build), stable PyInstaller for jsonpath-ng's frozen app test, and a signed historical testing source index (2026-07-20) for the filelock 3.x constraint. PyJWT, filelock and jsonpath-ng are now published. Add Brotli (all four matching binary packages from one source build), ufolib2, skia-pathops, uharfbuzz and unicode-data to the independent backport matrix. Build and smoke images may resolve previously published, signed backports at normal APT priority. No testing binaries; no disabled package tests. Brotli and ufoLib2 published; Unicode data requires a shell-only smoke test (no Python runtime dependency). Retry urllib3 with the now-published Brotli. Add cython3, python3-aiohttp and python3-scrapy from forky and rebuild appdirs from signed bookworm source (removed from trixie). aiohttp, appdirs and unicode-data published. Fix the Cython build by selecting only debhelper and libdebhelper-perl from official backports, not a suite-wide target (which upgraded libelf without its matching debugging libraries). Explicitly select Brotli for urllib3 and Scrapy, Cython for native extension prerequisites, and Unicode data/ufoLib2 for FontTools. Add python-sphinx-scrapy from Debian source. Skia and HarfBuzz native development dependency chains still require review.
 
 ## New Python libraries absent from Debian stable
 
@@ -44,7 +44,9 @@ Language-data/langcodes are one group because they share a dependency.
 MARISA Trie has official Debian source (python-marisa-trie) and is backported
 separately to keep its C++ dependency system-managed. The first batch covers
 language-data, langcodes, PyExecJS, pycaption, aiohttp-swagger3 and
-subtitle-filter. Strict dependency conflicts remain visible; do not silently
+subtitle-filter. PyExecJS, pycaption and subtitle-filter passed and were
+published. language-data/langcodes wait for MARISA Trie/Cython. Corrected
+the aiohttp-swagger3 wheel SHA-256 against PyPI release metadata. Strict dependency conflicts remain visible; do not silently
 relax upstream requirements. No service plugins, DRM-related dependencies
 or other native extensions added in this batch.
 

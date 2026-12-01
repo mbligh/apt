@@ -53,7 +53,7 @@
     "version": "0.10.0",
     "module": "aiohttp_swagger3",
     "wheel": "aiohttp_swagger3-0.10.0-py3-none-any.whl",
-    "sha256": "0ae2d2ba7dbd8ea8fe1cffe8f0197db5d0aa979eb9679ecd87923912509",
+    "sha256": "0ae2d2ba7dbd8ea8fe1cffe8f0197db5d0aa979eb9679bd699ecd87923912509",
     "source": "aiohttp_swagger3-0.10.0.tar.gz",
     "source_sha256": "a333c59328f64dd64587e5f276ee84dc256f587d09f2da6ddaae3812fa4d4f33",
     "revision": 1

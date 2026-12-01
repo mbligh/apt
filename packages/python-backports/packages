@@ -19,3 +19,4 @@ python3-aiohttp python-aiohttp 3.14.0 4 aiohttp 1
 python3-scrapy python-scrapy 2.14.0 3 scrapy 1
 # Cython bindings required by language-data (different from python3-marisa).
 python3-marisa-trie python-marisa-trie 1.1.0 - marisa_trie 1
+python3-sphinx-scrapy python-sphinx-scrapy 0.8.8 - sphinx_scrapy 1

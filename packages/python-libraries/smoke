@@ -22,7 +22,8 @@ elif group == "caption":
 elif group == "swagger":
     from aiohttp import web
     from aiohttp_swagger3 import SwaggerDocs
-    assert callable(SwaggerDocs) and web.Application()
+    assert callable(SwaggerDocs)
+    assert isinstance(web.Application(), web.Application)
 elif group == "subtitle":
     import subtitle_filter
     assert subtitle_filter.__file__.startswith("/usr/lib/python3/dist-packages/")
