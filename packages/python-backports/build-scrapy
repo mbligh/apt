@@ -1,0 +1,65 @@
+#!/bin/sh
+# Build official Debian source on stable; retain normal Debian tests.
+set -eu
+umask 022
+test "$(id -u)" != 0
+binary=$1
+source=$2
+source_version=$3
+version=$4
+out=$5
+mkdir -p "$out"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cd "$tmp"
+apt-get source --download-only "$source=$source_version"
+set -- ./*.dsc
+test "$#" = 1
+test -f "$1"
+dpkg-source -x "$1" source
+cd source
+test "$(dpkg-parsechangelog -SVersion)" = "$source_version"
+epoch=$(dpkg-parsechangelog -STimestamp)
+date=$(date -u -d "@$epoch" -R)
+{
+    printf '%s (%s) trixie-backports; urgency=medium\n\n' "$source" "$version"
+    printf '  * Rebuild for Debian 13 using stable build dependencies.\n\n'
+    printf ' -- mbligh APT <apt@mbligh.org>  %s\n\n' "$date"
+    cat debian/changelog
+} > debian/changelog.new
+mv debian/changelog.new debian/changelog
+export SOURCE_DATE_EPOCH="$epoch"
+test "$source" = python-scrapy
+# Forky uses Python 3.14 with stdlib compression.zstd. Stable Python 3.13
+# needs the backport as a real runtime dependency, not just a build input.
+python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("debian/control")
+stanzas = p.read_text().split("\n\n")
+matches = [i for i, stanza in enumerate(stanzas)
+           if re.search(r"^Package: python3-scrapy\s*$", stanza, re.M)]
+assert len(matches) == 1
+i = matches[0]
+if "python3-backports.zstd" not in stanzas[i]:
+    stanzas[i], count = re.subn(r"^Depends:\s*", "Depends: python3-backports.zstd, ",
+                               stanzas[i], count=1, flags=re.M)
+    assert count == 1
+p.write_text("\n\n".join(stanzas))
+PY
+dpkg-buildpackage -us -uc -b
+mkdir -p "$out/source"
+cp ../*.dsc ../*.tar.* "$out/source/"
+cp debian/changelog "$out/source/changelog.backport"
+cp debian/control "$out/source/control.backport"
+cd ..
+found=0
+for deb in ./*.deb; do
+    [ "$(dpkg-deb -f "$deb" Package)" = "$binary" ] || continue
+    test "$(dpkg-deb -f "$deb" Version)" = "$version"
+    arch=$(dpkg-deb -f "$deb" Architecture)
+    case "$arch" in all|amd64) ;; *) exit 1 ;; esac
+    install -m 644 "$deb" "$out/${binary}_${version}_${arch}.deb"
+    found=$((found + 1))
+done
+test "$found" = 1

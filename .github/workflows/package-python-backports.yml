@@ -86,6 +86,8 @@ jobs:
               && case "$SOURCE" in \
                    python-cryptography|python-cryptography-vectors) \
                      printf '%s\n' 'deb-src [check-valid-until=no] https://snapshot.debian.org/archive/debian/20260520T000000Z/ forky main' > /etc/apt/sources.list.d/cryptography-snapshot.list ;; \
+                   python-backports.zstd) \
+                     printf '%s\n' 'deb-src [check-valid-until=no] https://snapshot.debian.org/archive/debian/20260825T000000Z/ forky main' > /etc/apt/sources.list.d/zstd-snapshot.list ;; \
                  esac \
               && if [ "$SOURCE" = appdirs ]; then \
                    printf '%s\n' 'deb-src http://deb.debian.org/debian bookworm main' > /etc/apt/sources.list.d/appdirs-source.list; \
@@ -109,7 +111,8 @@ jobs:
                        { [[ "$SOURCE" == harfbuzz ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-harfbuzz; } || \
                        { [[ "$SOURCE" == spirv-tools ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-spirv; } || \
                        { [[ "$SOURCE" == python-marisa-trie ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-marisa; } || \
-                       { [[ "$SOURCE" == python-urllib3 ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-urllib3; }; then
+                       { [[ "$SOURCE" == python-urllib3 ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-urllib3; } || \
+                       { [[ "$SOURCE" == python-scrapy ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-scrapy; }; then
                   echo "::error::Bump the backport revision for packaging changes"
                   exit 1
                 fi
@@ -139,7 +142,8 @@ jobs:
                 python-urllib3|python-scrapy) apt-get install -y --no-install-recommends python3-brotli/trixie-backports libbrotli1/trixie-backports ;; \
               esac \
               && case "$SOURCE" in \
-                python-urllib3|python-scrapy) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports ;; \
+                python-urllib3) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports ;; \
+                python-scrapy) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports python3-backports.zstd/trixie-backports ;; \
                 python-cryptography) apt-get install -y --no-install-recommends python3-cryptography-vectors/trixie-backports ;; \
                 python-marisa-trie) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
                 uharfbuzz) apt-get install -y --no-remove --no-install-recommends cython3/trixie-backports \
@@ -149,7 +153,10 @@ jobs:
                     gir1.2-harfbuzz-0.0/trixie-backports \
                     libharfbuzz-gpu0/trixie-backports libharfbuzz-raster0/trixie-backports libharfbuzz-vector0/trixie-backports ;; \
                 skia-pathops) apt-get install -y --no-install-recommends cython3/trixie-backports libskia-dev/trixie-backports libskia146/trixie-backports ;; \
-                fonttools) apt-get install -y --no-install-recommends python3-ufolib2/trixie-backports unicode-data/trixie-backports ;; \
+                fonttools) apt-get install -y --no-install-recommends python3-ufolib2/trixie-backports unicode-data/trixie-backports \
+                    libharfbuzz0b/trixie-backports libharfbuzz-subset0/trixie-backports \
+                    libharfbuzz-raster0/trixie-backports libharfbuzz-vector0/trixie-backports libharfbuzz-gpu0/trixie-backports \
+                    python3-uharfbuzz/trixie-backports python3-skia-pathops/trixie-backports ;; \
                 spirv-tools) apt-get install -y --no-install-recommends spirv-headers/trixie-backports ;; \
                 libskia) apt-get install -y --no-install-recommends spirv-tools-dev/trixie-backports spirv-tools/trixie-backports spirv-tools-headers/trixie-backports ;; \
               esac \
@@ -164,6 +171,7 @@ jobs:
             spirv-tools) builder=build-spirv ;;
             python-marisa-trie) builder=build-marisa ;;
             python-urllib3) builder=build-urllib3 ;;
+            python-scrapy) builder=build-scrapy ;;
           esac
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/work" -w /work backport-builder \

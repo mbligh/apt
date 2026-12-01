@@ -6,7 +6,20 @@ expected=$3
 apt-get -o APT::Update::Error-Mode=any update
 # Some prerequisites do not exist in stable; exercise fresh installation.
 case "$module" in
-    pathops|uharfbuzz|appdirs|marisa_trie|sphinx_scrapy) ;;
+    pathops|appdirs|marisa_trie|sphinx_scrapy|backports_zstd) ;;
+    uharfbuzz|fontTools)
+        # APT priority 100 deliberately prefers stable on ordinary installs.
+        # Explicitly opt into the matching native runtime for these tests.
+        apt-get install -y --no-remove --no-install-recommends \
+            libharfbuzz0b/trixie-backports libharfbuzz-subset0/trixie-backports \
+            libharfbuzz-raster0/trixie-backports libharfbuzz-vector0/trixie-backports \
+            libharfbuzz-gpu0/trixie-backports
+        if [ "$module" = fontTools ]; then
+            apt-get install -y --no-install-recommends "$binary" \
+                python3-uharfbuzz/trixie-backports python3-skia-pathops/trixie-backports
+        fi
+        ;;
+    scrapy) apt-get install -y --no-install-recommends "$binary" python3-backports.zstd/trixie-backports ;;
     brotli) apt-get install -y --no-install-recommends python3-brotli libbrotli1 libbrotli-dev brotli curl ;;
     urllib3) apt-get install -y --no-install-recommends "$binary" python3-requests ;;
     *) apt-get install -y --no-install-recommends "$binary" ;;
@@ -27,8 +40,11 @@ import tempfile
 from pathlib import Path
 
 name = sys.argv[1]
-module = importlib.import_module(name)
-if name == "cryptography_vectors":
+module = importlib.import_module("backports.zstd" if name == "backports_zstd" else name)
+if name == "backports_zstd":
+    payload = b"Debian system Zstandard test" * 100
+    assert module.decompress(module.compress(payload)) == payload
+elif name == "cryptography_vectors":
     assert Path(module.__file__).is_file()
     assert any(Path(module.__file__).parent.rglob("*.rsp"))
 elif name == "cryptography":
@@ -107,7 +123,11 @@ elif name == "filelock":
             assert lock.is_locked
 elif name == "fontTools":
     from fontTools.ttLib import TTFont
+    import pathops
+    import uharfbuzz
     assert TTFont() is not None
+    assert pathops.Path() is not None
+    assert uharfbuzz.Buffer() is not None
 elif name == "rich_click":
     import click
     from click.testing import CliRunner

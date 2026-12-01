@@ -130,3 +130,16 @@ PEM key parsing. Later security fixes (including CVE-2026-69249 and
 CVE-2026-69247) are not included; the package remains opt-in, and can
 impact other Python users when installed. Rust build dependencies and
 matching vectors may block the first run. No testing binary packages.
+
+## Latest completed builds
+
+HarfBuzz, Skia, PathOps and Cryptography vectors are published. uharfbuzz
+compiled; explicitly opt into the matching runtime HarfBuzz packages in
+clean-install tests and FontTools build dependencies, retaining priority
+100 for ordinary clients. Scrapy requires backports.zstd on Python 3.13;
+Debian removed its source from forky when moving to Python 3.14, so resolve
+from the authenticated August 25, 2026 snapshot, test compression and
+add an explicit binary dependency for Scrapy. urllib3's remaining local
+socket connection refusal is retried with all tests enabled. Cryptography
+can now use the published vectors. Swagger remains blocked by its strict
+fastjsonschema upper bound.
