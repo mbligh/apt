@@ -62,3 +62,15 @@ and ufoLib2/Unicode data for FontTools. Scrapy also needs the Debian
 python-sphinx-scrapy documentation extension. These changes preserve the
 normal priority-100 setting and all package tests. Dependent builds can
 still fail until the prerequisite packages are published.
+
+## System Skia
+
+Debian's libskia source builds libskia146 and libskia-dev together. The
+Skia-specific builder retains both matching binary packages; a clean
+Debian 13 installation checks headers, shared library dependencies and
+loads the library with RTLD_NOW. Debian's normal tests remain enabled.
+The signed backports suite receives both packages together only after
+verification. The PathOps build explicitly selects those packages and
+Cython from backports, and its smoke test exercises path intersection and
+union areas. No static copy of Skia is bundled into the extension. The
+first PathOps attempt may precede publication of its prerequisites.

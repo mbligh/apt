@@ -95,7 +95,8 @@ jobs:
               if [[ "$old" == "$version" && "$GITHUB_EVENT_NAME" == push ]]; then
                 git cat-file -e "${BEFORE_SHA}^{commit}"
                 if ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build || \
-                       { [[ "$SOURCE" == brotli ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-brotli; }; then
+                       { [[ "$SOURCE" == brotli ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-brotli; } || \
+                       { [[ "$SOURCE" == libskia ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-skia; }; then
                   echo "::error::Bump the backport revision for packaging changes"
                   exit 1
                 fi
@@ -125,14 +126,18 @@ jobs:
                 python-urllib3|python-scrapy) apt-get install -y --no-install-recommends python3-brotli/trixie-backports libbrotli1/trixie-backports ;; \
               esac \
               && case "$SOURCE" in \
-                python-marisa-trie|skia-pathops|uharfbuzz) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
+                python-marisa-trie|uharfbuzz) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
+                skia-pathops) apt-get install -y --no-install-recommends cython3/trixie-backports libskia-dev/trixie-backports libskia146/trixie-backports ;; \
                 fonttools) apt-get install -y --no-install-recommends python3-ufolib2/trixie-backports unicode-data/trixie-backports ;; \
               esac \
               && apt-get build-dep -y "$SOURCE=$SOURCE_VERSION"
           EOF
           mkdir -p dist
           builder=build
-          if [[ "$SOURCE" == brotli ]]; then builder=build-brotli; fi
+          case "$SOURCE" in
+            brotli) builder=build-brotli ;;
+            libskia) builder=build-skia ;;
+          esac
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/work" -w /work backport-builder \
             sh "packages/python-backports/$builder" "$BINARY" "$SOURCE" "$SOURCE_VERSION" "$VERSION" /work/dist
