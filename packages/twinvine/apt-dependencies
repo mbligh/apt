@@ -25,6 +25,9 @@ ALIASES = {
     "webvtt-py": "python3-webvtt",
     "ruamel-yaml": "python3-ruamel.yaml",
 }
+# User-directed experiment: these static analysis tools are not installed at runtime.
+DEFERRED = {"mypy", "bandit"}
+
 EXTRAS = {
     ("requests", "socks"): ("python3-socks",),
 }
@@ -36,6 +39,17 @@ def candidate(name):
                           env={**os.environ, "LC_ALL": "C"})
     match = re.search(r"^\s*Candidate:\s*(\S+)", proc.stdout, re.M)
     return match[1] if match and match[1] != "(none)" else None
+
+
+def available_versions(name):
+    """Prefer normal APT candidate, then eligible versions from enabled suites."""
+    preferred = candidate(name)
+    proc = subprocess.run(["apt-cache", "madison", name], text=True,
+                          capture_output=True, check=True,
+                          env={**os.environ, "LC_ALL": "C"})
+    versions = [line.split("|")[1].strip() for line in proc.stdout.splitlines()
+                if line.count("|") >= 2]
+    return list(dict.fromkeys(v for v in [preferred, *versions] if v))
 
 
 def relations(requirement, package, version):
@@ -79,7 +93,7 @@ def main():
     problems = 0
     with args.report.open("w", newline="") as f:
         report = csv.writer(f, delimiter="\t", lineterminator="\n")
-        report.writerow(["upstream requirement", "Debian package", "APT candidate",
+        report.writerow(["upstream requirement", "Debian package", "selected APT version",
                          "Depends relationships", "status"])
         for raw in data["dependencies"]:
             req = Requirement(raw)
@@ -87,8 +101,12 @@ def main():
                 report.writerow([raw, "", "", "", "inactive marker"])
                 continue
             name = canonicalize_name(req.name)
+            if name in DEFERRED:
+                report.writerow([raw, "", "", "", "deferred: development tool"])
+                continue
             package = ALIASES.get(name, "python3-" + name)
-            version = candidate(package)
+            versions = available_versions(package)
+            version = versions[0] if versions else None
             clauses = []
             issues = []
             if req.url:
@@ -97,10 +115,14 @@ def main():
                 issues.append("no APT candidate")
             else:
                 try:
+                    compatible = next((v for v in versions
+                                       if satisfies(v, relations(req, package, v))), None)
+                    if compatible:
+                        version = compatible
                     constraints = relations(req, package, version)
                     clauses = [f"{package} ({op} {bound})" for op, bound in constraints] or [package]
-                    if not satisfies(version, constraints):
-                        issues.append("candidate outside upstream version range")
+                    if not compatible:
+                        issues.append("no available version satisfies upstream range")
                 except ValueError as e:
                     issues.append(str(e))
             for extra in sorted(req.extras):

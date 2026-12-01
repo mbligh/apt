@@ -18,9 +18,14 @@ not functional in this preview.
   and incompatibility in dist/twinvine-apt-dependencies.tsv. Unmapped
   extras, direct Git requirements, missing packages and incompatible
   versions stop the build; there is no pip fallback or silent relaxation.
-- The initial audit uses only the official Debian 13 repository.
-  Missing or too-old libraries need separate compatible Debian packages
-  or tested changes to upstream requirements before installation can work.
+- Audit stable, official Debian backports, and the signed mbligh backports
+  suite when published. Prefer the normal APT candidate; consider a lower
+  priority compatible backport before reporting an unavailable dependency.
+  The final clean APT install must still resolve the full dependency graph.
+- Defer mypy and bandit for now (development/static-analysis tools);
+  startup tests will show if the framework actually imports either.
+  Missing or too-old runtime libraries need separate compatible Debian
+  packages or tested changes to upstream requirements.
 - FFmpeg, MKVToolNix and MediaInfo are native Debian dependencies.
   No automatic binary installation (including the upstream setup command).
 - Config is ~/.config/envied/envied.yaml; state/cache use XDG directories.

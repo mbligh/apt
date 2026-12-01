@@ -25,10 +25,12 @@ jobs:
       - name: Resolve Debian Python dependencies and build
         run: |
           set -euo pipefail
-          docker build -t twinvine-builder - <<'EOF'
+          docker build -t twinvine-builder -f - packages/twinvine <<'EOF'
           FROM debian:trixie
-          RUN apt-get update && apt-get install -y --no-install-recommends \
-              ca-certificates git python3 python3-packaging dpkg-dev
+          COPY apt-sources /tmp/apt-sources
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+              && sh /tmp/apt-sources \
+              && apt-get install -y --no-install-recommends git python3 python3-packaging dpkg-dev
           # Keep the APT lists: the dependency audit reads actual candidates.
           EOF
           docker run --rm --user "$(id -u):$(id -g)" \
@@ -37,10 +39,13 @@ jobs:
       - name: Install using APT in clean Debian 13
         run: |
           set -euo pipefail
-          docker build -t twinvine-smoke -f - dist <<'EOF'
+          docker build -t twinvine-smoke -f - . <<'EOF'
           FROM debian:trixie
-          COPY twinvine_*.deb /tmp/
-          RUN apt-get update && apt-get install -y --no-install-recommends /tmp/twinvine_*.deb \
+          COPY packages/twinvine/apt-sources /tmp/apt-sources
+          COPY dist/twinvine_*.deb /tmp/
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+              && sh /tmp/apt-sources \
+              && apt-get install -y --no-install-recommends /tmp/twinvine_*.deb \
               && rm -f /tmp/twinvine_*.deb && useradd -m tester
           EOF
           docker run --rm --network none twinvine-smoke sh -ec '
