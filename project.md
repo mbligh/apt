@@ -57,8 +57,15 @@ checksum-pinned rlaphoenix.m3u8 3.4.0 playlist parser with an explicit
 Conflict against Debian python3-m3u8; test that installation with --no-remove
 does not silently remove an existing implementation, and use a synthetic
 playlist for standalone functional testing. No changes to stable APT
-priority. Cryptography's <47 constraint excludes later security fixes;
-defer a replacement until a safe compatible version/patch is reviewed.
+priority. User accepted the risk of the older Cryptography version for this
+read-only media workflow. Add Debian's 46.0.7 source and matching test
+vectors via the authenticated May 20, 2026 source snapshot, retaining
+normal Debian build dependencies, tests and dynamic system OpenSSL.
+Publish only to opt-in backports after successful CI. This is not a
+security-supported 46.x branch: later CVE-2026-69249 and CVE-2026-69247
+fixes are absent, and installing a shared system package can affect
+other Python programs. Do not represent read-only parsing as a security
+boundary. Rust build prerequisites may need additional backports.
 pymp4's older construct pin, Swagger's fastjsonschema constraint, native
 Rust modules and Git-sourced distributions remain unresolved.
 

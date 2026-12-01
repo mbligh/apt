@@ -119,3 +119,14 @@ subset, print the new shaping result and compare it exactly. urllib3 had
 version-based xfail decorators for tunnel host/header validation on patched
 Debian Python, keeping all the actual assertions and other tests. Scrapy
 now explicitly selects the published trove-classifiers backport too.
+
+## Cryptography
+
+The user accepts the older compatible 46.x branch for this media workflow.
+Use authenticated historical Debian source (2026-05-20) for 46.0.7 and its
+matching test vectors; build against Debian stable libraries, retaining
+all Debian tests and no bundled OpenSSL. Test SHA-256, AES-GCM, Ed25519 and
+PEM key parsing. Later security fixes (including CVE-2026-69249 and
+CVE-2026-69247) are not included; the package remains opt-in, and can
+impact other Python users when installed. Rust build dependencies and
+matching vectors may block the first run. No testing binary packages.

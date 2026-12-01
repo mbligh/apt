@@ -38,7 +38,7 @@ Debian python3-m3u8; explicitly declare Conflicts, not Provides/Replaces.
 Check APT refuses the transaction with --no-remove if python3-m3u8 is
 installed, then test a standalone installation using a local synthetic
 playlist. Do not automatically remove the existing module on user systems.
-No older Cryptography builds: the upstream <47 limit excludes later
-security fixes. Do not downgrade construct for pymp4 or fastjsonschema
+Cryptography 46.0.7 is now attempted separately via Debian source
+backports, at the user's request, with known later security fixes absent. Do not downgrade construct for pymp4 or fastjsonschema
 for Swagger. Native Rust extensions and direct Git requirements need
 separate source, ABI and dependency review.
