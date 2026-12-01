@@ -40,3 +40,13 @@ The first run may still fail urllib3 or fonttools because their prerequisites
 are not yet published. Retry those only after the dependency batch is indexed.
 Native dependencies may require additional review; no testing binaries or
 blanket test exclusions.
+
+## Next dependency batch
+
+Brotli and ufoLib2 published successfully. Unicode data built successfully
+but did not install Python (correctly); its test now verifies UnicodeData.txt
+with shell commands. Retry urllib3 using the published Brotli. Add Cython,
+aiohttp and Scrapy from current testing and appdirs from oldstable source.
+The latter is an unmaintained upstream project; prefer a tested migration to
+platformdirs if upstream permits it. Native Skia and HarfBuzz backports
+remain unresolved; do not silently substitute incompatible versions.

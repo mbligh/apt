@@ -78,6 +78,9 @@ jobs:
               && if [ "$SOURCE" = python-filelock ]; then \
                    printf '%s\n' 'deb-src [check-valid-until=no] https://snapshot.debian.org/archive/debian/20260720T000000Z/ forky main' > /etc/apt/sources.list.d/filelock-snapshot.list; \
                  fi \
+              && if [ "$SOURCE" = appdirs ]; then \
+                   printf '%s\n' 'deb-src http://deb.debian.org/debian bookworm main' > /etc/apt/sources.list.d/appdirs-source.list; \
+                 fi \
               && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
           EOF
           source_version=$(docker run --rm -v "$PWD/packages/python-backports/resolve:/resolve:ro" \
@@ -115,7 +118,8 @@ jobs:
           ARG SOURCE_VERSION
           # These are build/test-only packages, never application runtime dependencies.
           RUN case "$SOURCE" in \
-                pyjwt|brotli) apt-get install -y --no-install-recommends -t trixie-backports debhelper ;; \
+                pyjwt|brotli|cython|python-aiohttp|python-scrapy) apt-get install -y --no-install-recommends -t trixie-backports debhelper ;; \
+                python-urllib3) apt-get satisfy -y --no-install-recommends 'python3-brotli (>= 1.2.0)' ;; \
                 jsonpath-ng) apt-get install -y --no-install-recommends python3-pyinstaller pyinstaller ;; \
               esac \
               && apt-get build-dep -y "$SOURCE=$SOURCE_VERSION"

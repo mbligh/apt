@@ -6,13 +6,20 @@ expected=$3
 apt-get -o APT::Update::Error-Mode=any update
 # Some prerequisites do not exist in stable; exercise fresh installation.
 case "$module" in
-    pathops|uharfbuzz) ;;
+    pathops|uharfbuzz|appdirs) ;;
     brotli) apt-get install -y --no-install-recommends python3-brotli libbrotli1 libbrotli-dev brotli curl ;;
     urllib3) apt-get install -y --no-install-recommends "$binary" python3-requests ;;
     *) apt-get install -y --no-install-recommends "$binary" ;;
 esac
 apt-get install -y --no-install-recommends /pkgs/*.deb
 test "$(dpkg-query -W -f='${Version}' "$binary")" = "$expected"
+if [ "$module" = unicode_data ]; then
+    test -s /usr/share/unicode/UnicodeData.txt
+    grep -q '^0041;LATIN CAPITAL LETTER A;' /usr/share/unicode/UnicodeData.txt
+    apt-get check
+    test -z "$(dpkg --audit)"
+    exit 0
+fi
 python3 - "$module" <<'PY'
 import importlib
 import sys
@@ -20,9 +27,22 @@ import tempfile
 from pathlib import Path
 
 name = sys.argv[1]
-module = importlib.import_module(name) if name != "unicode_data" else None
-if name == "unicode_data":
-    assert Path("/usr/share/unicode/UnicodeData.txt").is_file()
+module = importlib.import_module(name)
+if name == "appdirs":
+    assert module.AppDirs("test").user_cache_dir
+elif name == "Cython":
+    from Cython.Build import cythonize
+    assert callable(cythonize)
+elif name == "aiohttp":
+    import asyncio
+    async def check():
+        async with module.ClientSession() as session:
+            assert not session.closed
+    asyncio.run(check())
+elif name == "scrapy":
+    response = module.http.HtmlResponse(
+        url="https://example.com/", body=b"<title>ok</title>", encoding="utf-8")
+    assert response.css("title::text").get() == "ok"
 elif name == "brotli":
     payload = b"Debian Brotli round trip" * 100
     assert module.decompress(module.compress(payload)) == payload
@@ -66,6 +86,13 @@ else:
     raise AssertionError(name)
 print("Import and API smoke passed:", name)
 PY
+if [ "$module" = Cython ]; then
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+    printf 'def answer():\n    return 42\n' > "$tmp/test.pyx"
+    cython3 "$tmp/test.pyx"
+    test -s "$tmp/test.c"
+fi
 if [ "$module" = brotli ]; then
     for package in python3-brotli libbrotli1 libbrotli-dev brotli; do
         test "$(dpkg-query -W -f='${Version}' "$package")" = "$expected"
