@@ -1,0 +1,8 @@
+# binary-package source-package minimum maximum-exclusive import revision
+python3-urllib3 python-urllib3 2.6.3 3 urllib3 1
+python3-filelock python-filelock 3.20.3 4 filelock 1
+python3-fonttools fonttools 4.60.2 5 fontTools 1
+python3-rich-click python-rich-click 1.9.8 - rich_click 1
+python3-jwt pyjwt 2.12.0 3 jwt 1
+python3-isodate isodate 0.7.2 0.8 isodate 1
+python3-jsonpath-ng jsonpath-ng 1.8.0 - jsonpath_ng 1

@@ -1,0 +1,187 @@
+name: Build Python library backports
+permissions:
+  contents: read
+  actions: write
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/python-backports/**'
+      - '.github/workflows/package-python-backports.yml'
+  workflow_dispatch:
+concurrency:
+  group: package-python-backports
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          rows = []
+          for line in pathlib.Path("packages/python-backports/packages").read_text().splitlines():
+              fields = line.partition("#")[0].split()
+              if not fields:
+                  continue
+              binary, source, minimum, maximum, module, revision = fields
+              assert all(re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", name) for name in (binary, source))
+              assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", module)
+              assert re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", minimum)
+              assert maximum == "-" or re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", maximum)
+              assert revision.isdigit() and int(revision) > 0
+              rows.append(dict(binary=binary, source=source, minimum=minimum,
+                               maximum=maximum, module=module, revision=revision))
+          assert rows and len({r["binary"] for r in rows}) == len(rows)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("matrix=" + json.dumps({"include": rows}, separators=(",", ":")), file=out)
+          PY
+  build:
+    needs: plan
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      BINARY: ${{ matrix.binary }}
+      SOURCE: ${{ matrix.source }}
+      MINIMUM: ${{ matrix.minimum }}
+      MAXIMUM: ${{ matrix.maximum }}
+      MODULE: ${{ matrix.module }}
+      REVISION: ${{ matrix.revision }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve source version and skip published versions
+        id: version
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          docker build -t backport-source - <<'EOF'
+          FROM debian:trixie
+          RUN printf '%s\n' 'deb-src http://deb.debian.org/debian forky main' > /etc/apt/sources.list.d/forky-source.list \
+              && apt-get -o APT::Update::Error-Mode=any update \
+              && apt-get install -y --no-install-recommends dpkg-dev build-essential fakeroot ca-certificates
+          EOF
+          source_version=$(docker run --rm -v "$PWD/packages/python-backports/resolve:/resolve:ro" \
+            backport-source sh /resolve "$SOURCE" "$MINIMUM" "$MAXIMUM")
+          version="$source_version~bpo13+mbligh$REVISION"
+          curl -fLsS --retry 3 https://apt.mbligh.org/dists/trixie-backports/main/binary-amd64/Packages.gz -o /tmp/backports.gz
+          gzip -cd /tmp/backports.gz > /tmp/backports
+          grep -q '^Package: ' /tmp/backports
+          published=$(awk -v wanted="$BINARY" 'BEGIN {RS="";FS="\n"} {p=v=""; for(i=1;i<=NF;i++){if($i~/^Package: /)p=substr($i,10);if($i~/^Version: /)v=substr($i,10)} if(p==wanted)print v}' /tmp/backports)
+          for old in $published; do
+            if dpkg --compare-versions "$old" ge "$version"; then
+              if [[ "$old" == "$version" && "$GITHUB_EVENT_NAME" == push ]]; then
+                git cat-file -e "${BEFORE_SHA}^{commit}"
+                if ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build; then
+                  echo "::error::Bump the backport revision for packaging changes"
+                  exit 1
+                fi
+              fi
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          printf 'build=true\nsource_version=%s\nversion=%s\n' "$source_version" "$version" >> "$GITHUB_OUTPUT"
+      - name: Build using stable dependencies
+        if: steps.version.outputs.build == 'true'
+        env:
+          SOURCE_VERSION: ${{ steps.version.outputs.source_version }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker build --build-arg SOURCE="$SOURCE" --build-arg SOURCE_VERSION="$SOURCE_VERSION" -t backport-builder - <<'EOF'
+          FROM backport-source
+          ARG SOURCE
+          ARG SOURCE_VERSION
+          RUN apt-get build-dep -y "$SOURCE=$SOURCE_VERSION"
+          EOF
+          mkdir -p dist
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/work" -w /work backport-builder \
+            sh packages/python-backports/build "$BINARY" "$SOURCE" "$SOURCE_VERSION" "$VERSION" /work/dist
+      - name: Verify upgrade and import
+        if: steps.version.outputs.build == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/dist:/pkgs:ro" \
+            -v "$PWD/packages/python-backports/smoke:/smoke:ro" debian:trixie \
+            sh /smoke "$BINARY" "$MODULE" "$VERSION"
+      - name: Retain source inputs
+        if: steps.version.outputs.build == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: backport-source-${{ matrix.binary }}-${{ github.run_attempt }}
+          path: dist/source/*
+          if-no-files-found: error
+          retention-days: 90
+      - name: Collect verified binary
+        if: steps.version.outputs.build == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: backport-deb-${{ matrix.binary }}-${{ github.run_attempt }}
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+  publish:
+    needs: [plan, build]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check for successful builds
+        id: available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          count=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.name | startswith(\"backport-deb-\")) | select(.name | endswith(\"-$GITHUB_RUN_ATTEMPT\")) | .id" | wc -l)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        if: steps.available.outputs.count != '0'
+        with:
+          pattern: backport-deb-*-${{ github.run_attempt }}
+          path: dist
+          merge-multiple: true
+      - name: Stage successful backports only
+        if: steps.available.outputs.count != '0'
+        id: stage
+        env:
+          APT_SUITE: trixie-backports
+          R2_BUCKET: mbligh-apt
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+        run: |
+          set -euo pipefail
+          for variable in R2_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            test -n "${!variable}" || { echo "::error::Missing R2 secret $variable"; exit 1; }
+          done
+          python3 scripts/r2-publish stage "$GITHUB_RUN_ID"
+      - name: Request signed backports index update
+        if: steps.stage.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run publish-r2.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            --field "run_id=$GITHUB_RUN_ID" --field suite=trixie-backports

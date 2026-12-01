@@ -1,0 +1,54 @@
+#!/bin/sh
+set -eu
+binary=$1
+module=$2
+expected=$3
+apt-get -o APT::Update::Error-Mode=any update
+apt-get install -y --no-install-recommends "$binary"
+if [ "$module" = urllib3 ]; then apt-get install -y --no-install-recommends python3-requests; fi
+apt-get install -y --no-install-recommends /pkgs/*.deb
+test "$(dpkg-query -W -f='${Version}' "$binary")" = "$expected"
+python3 - "$module" <<'PY'
+import importlib
+import sys
+import tempfile
+from pathlib import Path
+
+name = sys.argv[1]
+module = importlib.import_module(name)
+if name == "urllib3":
+    from urllib3.util import Retry
+    assert Retry(total=2).total == 2
+    import requests
+    assert requests.Session().prepare_request(
+        requests.Request("GET", "https://example.com")
+    ).url == "https://example.com/"
+elif name == "filelock":
+    with tempfile.TemporaryDirectory() as tmp:
+        with module.FileLock(str(Path(tmp) / "lock"), timeout=1) as lock:
+            assert lock.is_locked
+elif name == "fontTools":
+    from fontTools.ttLib import TTFont
+    assert TTFont() is not None
+elif name == "rich_click":
+    import click
+    from click.testing import CliRunner
+    @module.command()
+    def cli():
+        click.echo("ok")
+    result = CliRunner().invoke(cli)
+    assert result.exit_code == 0 and "ok" in result.output, result
+elif name == "jwt":
+    key = "x" * 32
+    token = module.encode({"test": 1}, key, algorithm="HS256")
+    assert module.decode(token, key, algorithms=["HS256"])["test"] == 1
+elif name == "isodate":
+    assert module.parse_duration("PT1H").total_seconds() == 3600
+elif name == "jsonpath_ng":
+    assert module.parse("$.x").find({"x": 1})[0].value == 1
+else:
+    raise AssertionError(name)
+print("Import and API smoke passed:", name)
+PY
+apt-get check
+test -z "$(dpkg --audit)"

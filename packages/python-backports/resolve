@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+source=$1
+minimum=$2
+maximum=$3
+best=
+for version in $(apt-cache showsrc "$source" | sed -n 's/^Version: //p'); do
+    if ! dpkg --compare-versions "$version" ge "$minimum"; then continue; fi
+    if [ "$maximum" != - ] && ! dpkg --compare-versions "$version" lt "$maximum~"; then continue; fi
+    if [ -z "$best" ] || dpkg --compare-versions "$version" gt "$best"; then
+        best=$version
+    fi
+done
+test -n "$best" || { echo "No compatible source version for $source ($minimum to $maximum)" >&2; exit 1; }
+printf '%s\n' "$best"
