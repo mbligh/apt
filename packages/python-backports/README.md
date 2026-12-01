@@ -109,3 +109,13 @@ DejaVu Sans emitted uniFB03 (the same ligature). Accept both glyph names,
 retain the shaping assertion, test the subset and then Pango linkage.
 The remaining seven failed backport jobs waited for unpublished prerequisites;
 retry them now that the first four prerequisite packages are available.
+
+## Latest follow-up
+
+SPIR-V Tools and the language libraries are published. HarfBuzz's subset
+comparison failed after successful shaping; preserve glyph names in the
+subset, print the new shaping result and compare it exactly. urllib3 had
+2328 passing tests and 21 strict unexpected passes: remove only the two
+version-based xfail decorators for tunnel host/header validation on patched
+Debian Python, keeping all the actual assertions and other tests. Scrapy
+now explicitly selects the published trove-classifiers backport too.

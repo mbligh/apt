@@ -1,0 +1,66 @@
+#!/bin/sh
+# Build official Debian source on stable; retain normal Debian tests.
+set -eu
+umask 022
+test "$(id -u)" != 0
+binary=$1
+source=$2
+source_version=$3
+version=$4
+out=$5
+mkdir -p "$out"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cd "$tmp"
+apt-get source --download-only "$source=$source_version"
+set -- ./*.dsc
+test "$#" = 1
+test -f "$1"
+dpkg-source -x "$1" source
+cd source
+test "$(dpkg-parsechangelog -SVersion)" = "$source_version"
+epoch=$(dpkg-parsechangelog -STimestamp)
+date=$(date -u -d "@$epoch" -R)
+{
+    printf '%s (%s) trixie-backports; urgency=medium\n\n' "$source" "$version"
+    printf '  * Rebuild for Debian 13 using stable build dependencies.\n\n'
+    printf ' -- mbligh APT <apt@mbligh.org>  %s\n\n' "$date"
+    cat debian/changelog
+} > debian/changelog.new
+mv debian/changelog.new debian/changelog
+export SOURCE_DATE_EPOCH="$epoch"
+test "$source" = python-urllib3
+# Debian security updates backport tunnel validation to Python 3.13.
+# Require the tests to PASS rather than expecting them to fail based on
+# the upstream Python version. Do not skip tests or change production code.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("test/with_dummyserver/test_connection.py")
+s = p.read_text()
+for what in ("headers", "host"):
+    mark = (
+        "@pytest.mark.xfail(\n"
+        "    _MISSING_TUNNEL_CONTROL_CHAR_FIX,\n"
+        f'    reason="Control characters in tunnel {what} not rejected in older Python versions",\n'
+        ")\n"
+    )
+    assert s.count(mark) == 1, what
+    s = s.replace(mark, "")
+p.write_text(s)
+PY
+dpkg-buildpackage -us -uc -b
+mkdir -p "$out/source"
+cp ../*.dsc ../*.tar.* "$out/source/"
+cp debian/changelog "$out/source/changelog.backport"
+cp test/with_dummyserver/test_connection.py "$out/source/test_connection.py"
+cd ..
+found=0
+for deb in ./*.deb; do
+    [ "$(dpkg-deb -f "$deb" Package)" = "$binary" ] || continue
+    test "$(dpkg-deb -f "$deb" Version)" = "$version"
+    arch=$(dpkg-deb -f "$deb" Architecture)
+    case "$arch" in all|amd64) ;; *) exit 1 ;; esac
+    install -m 644 "$deb" "$out/${binary}_${version}_${arch}.deb"
+    found=$((found + 1))
+done
+test "$found" = 1

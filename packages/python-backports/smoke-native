@@ -53,9 +53,10 @@ C
         grep -Eq '(ffi|uniFB03)=1\+' "$tmp/shaped"
         echo "HarfBuzz shaping passed; testing subsetting"
 
-        hb-subset "$font" --text=office --output-file="$tmp/subset.ttf"
+        hb-subset "$font" --glyph-names --text=office --output-file="$tmp/subset.ttf"
         test -s "$tmp/subset.ttf"
         hb-shape "$tmp/subset.ttf" office > "$tmp/subset-shaped"
+        cat "$tmp/subset-shaped"
         cmp "$tmp/shaped" "$tmp/subset-shaped"
         echo "HarfBuzz subsetting passed; checking Pango linkage"
         for package in libpango-1.0-0 libpangoft2-1.0-0; do

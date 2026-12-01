@@ -104,7 +104,8 @@ jobs:
                        { [[ "$SOURCE" == libskia ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-skia; } || \
                        { [[ "$SOURCE" == harfbuzz ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-harfbuzz; } || \
                        { [[ "$SOURCE" == spirv-tools ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-spirv; } || \
-                       { [[ "$SOURCE" == python-marisa-trie ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-marisa; }; then
+                       { [[ "$SOURCE" == python-marisa-trie ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-marisa; } || \
+                       { [[ "$SOURCE" == python-urllib3 ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-urllib3; }; then
                   echo "::error::Bump the backport revision for packaging changes"
                   exit 1
                 fi
@@ -134,7 +135,7 @@ jobs:
                 python-urllib3|python-scrapy) apt-get install -y --no-install-recommends python3-brotli/trixie-backports libbrotli1/trixie-backports ;; \
               esac \
               && case "$SOURCE" in \
-                python-urllib3) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports ;; \
+                python-urllib3|python-scrapy) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports ;; \
                 python-marisa-trie) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
                 uharfbuzz) apt-get install -y --no-remove --no-install-recommends cython3/trixie-backports \
                     libharfbuzz-dev/trixie-backports libharfbuzz0b/trixie-backports \
@@ -157,6 +158,7 @@ jobs:
             harfbuzz) builder=build-harfbuzz ;;
             spirv-tools) builder=build-spirv ;;
             python-marisa-trie) builder=build-marisa ;;
+            python-urllib3) builder=build-urllib3 ;;
           esac
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/work" -w /work backport-builder \
