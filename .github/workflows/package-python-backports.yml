@@ -96,7 +96,8 @@ jobs:
                 git cat-file -e "${BEFORE_SHA}^{commit}"
                 if ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build || \
                        { [[ "$SOURCE" == brotli ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-brotli; } || \
-                       { [[ "$SOURCE" == libskia ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-skia; }; then
+                       { [[ "$SOURCE" == libskia ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-skia; } || \
+                       { [[ "$SOURCE" == harfbuzz ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-harfbuzz; }; then
                   echo "::error::Bump the backport revision for packaging changes"
                   exit 1
                 fi
@@ -127,7 +128,12 @@ jobs:
               esac \
               && case "$SOURCE" in \
                 python-urllib3) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports ;; \
-                python-marisa-trie|uharfbuzz) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
+                python-marisa-trie) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
+                uharfbuzz) apt-get install -y --no-remove --no-install-recommends cython3/trixie-backports \
+                    libharfbuzz-dev/trixie-backports libharfbuzz0b/trixie-backports \
+                    libharfbuzz-cairo0/trixie-backports libharfbuzz-gobject0/trixie-backports \
+                    libharfbuzz-icu0/trixie-backports libharfbuzz-subset0/trixie-backports \
+                    gir1.2-harfbuzz-0.0/trixie-backports ;; \
                 skia-pathops) apt-get install -y --no-install-recommends cython3/trixie-backports libskia-dev/trixie-backports libskia146/trixie-backports ;; \
                 fonttools) apt-get install -y --no-install-recommends python3-ufolib2/trixie-backports unicode-data/trixie-backports ;; \
               esac \
@@ -138,6 +144,7 @@ jobs:
           case "$SOURCE" in
             brotli) builder=build-brotli ;;
             libskia) builder=build-skia ;;
+            harfbuzz) builder=build-harfbuzz ;;
           esac
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/work" -w /work backport-builder \

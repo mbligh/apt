@@ -83,3 +83,16 @@ from Debian testing, verify that classifier exists, and select it explicitly
 in the urllib3 build image after publication. Select the already available
 backported debhelper 14 for python-sphinx-scrapy. No changes to upstream
 runtime version constraints or package tests.
+
+## HarfBuzz
+
+uharfbuzz needs HarfBuzz >=14.3.0. Build Debian harfbuzz source within
+major 14 against stable dependencies, keeping the matching runtime,
+Cairo, ICU, GObject, subset, introspection, development and CLI packages
+in one batch. Documentation is retained when built; installer udebs and
+debug symbols are not published. The clean upgrade test installs Debian's
+stable HarfBuzz and Pango first, disallows removals, verifies matching
+versions, compiles a C program against installed headers, shapes and
+subsets a font, and checks the installed Pango libraries for unresolved
+symbols. The uharfbuzz builder explicitly selects the new development
+and runtime family once published. No bypass of upstream package tests.
