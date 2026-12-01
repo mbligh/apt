@@ -4,8 +4,13 @@ binary=$1
 module=$2
 expected=$3
 apt-get -o APT::Update::Error-Mode=any update
-apt-get install -y --no-install-recommends "$binary"
-if [ "$module" = urllib3 ]; then apt-get install -y --no-install-recommends python3-requests; fi
+# Some prerequisites do not exist in stable; exercise fresh installation.
+case "$module" in
+    pathops|uharfbuzz) ;;
+    brotli) apt-get install -y --no-install-recommends python3-brotli libbrotli1 libbrotli-dev brotli curl ;;
+    urllib3) apt-get install -y --no-install-recommends "$binary" python3-requests ;;
+    *) apt-get install -y --no-install-recommends "$binary" ;;
+esac
 apt-get install -y --no-install-recommends /pkgs/*.deb
 test "$(dpkg-query -W -f='${Version}' "$binary")" = "$expected"
 python3 - "$module" <<'PY'
@@ -15,8 +20,19 @@ import tempfile
 from pathlib import Path
 
 name = sys.argv[1]
-module = importlib.import_module(name)
-if name == "urllib3":
+module = importlib.import_module(name) if name != "unicode_data" else None
+if name == "unicode_data":
+    assert Path("/usr/share/unicode/UnicodeData.txt").is_file()
+elif name == "brotli":
+    payload = b"Debian Brotli round trip" * 100
+    assert module.decompress(module.compress(payload)) == payload
+elif name == "ufoLib2":
+    assert module.Font() is not None
+elif name == "pathops":
+    assert module.Path() is not None
+elif name == "uharfbuzz":
+    assert module.Buffer() is not None
+elif name == "urllib3":
     from urllib3.util import Retry
     assert Retry(total=2).total == 2
     import requests
@@ -50,5 +66,12 @@ else:
     raise AssertionError(name)
 print("Import and API smoke passed:", name)
 PY
+if [ "$module" = brotli ]; then
+    for package in python3-brotli libbrotli1 libbrotli-dev brotli; do
+        test "$(dpkg-query -W -f='${Version}' "$package")" = "$expected"
+    done
+    curl --version
+    printf 'brotli-cli-roundtrip' | brotli -c | brotli -dc | grep -Fx brotli-cli-roundtrip
+fi
 apt-get check
 test -z "$(dpkg --audit)"

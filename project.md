@@ -26,7 +26,7 @@ checks clean trixie upgrades and API imports. Successful independent
 matrix jobs are staged as a batch to trixie-backports; retain original
 source inputs and local changelog as artifacts. Skip published versions.
 Initial batch: urllib3, filelock, fonttools, rich-click, JWT, isodate and
-jsonpath-ng. Do not bypass build requirements or test failures. Initial results: rich-click and isodate published. Use official trixie-backports for debhelper 14 (PyJWT build), stable PyInstaller for jsonpath-ng's frozen app test, and a signed historical testing source index (2026-07-20) for the filelock 3.x constraint. Brotli/FontTools build dependency chains remain unresolved.
+jsonpath-ng. Do not bypass build requirements or test failures. Initial results: rich-click and isodate published. Use official trixie-backports for debhelper 14 (PyJWT build), stable PyInstaller for jsonpath-ng's frozen app test, and a signed historical testing source index (2026-07-20) for the filelock 3.x constraint. PyJWT, filelock and jsonpath-ng are now published. Add Brotli (all four matching binary packages from one source build), ufolib2, skia-pathops, uharfbuzz and unicode-data to the independent backport matrix. Build and smoke images may resolve previously published, signed backports at normal APT priority. No testing binaries; no disabled package tests. The two dependent builds may remain blocked until prerequisites are published, then need a fresh run.
 
 ## TwinVine CLI packaging preview
 

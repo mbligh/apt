@@ -67,13 +67,14 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          docker build --build-arg SOURCE="$SOURCE" -t backport-source - <<'EOF'
+          docker build --build-arg SOURCE="$SOURCE" -t backport-source -f - . <<'EOF'
           FROM debian:trixie
           ARG SOURCE
+          COPY packages/twinvine/apt-sources /tmp/apt-sources
           RUN apt-get -o APT::Update::Error-Mode=any update \
-              && apt-get install -y --no-install-recommends dpkg-dev build-essential fakeroot ca-certificates
-          RUN printf '%s\n' 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/official-backports.list \
-              && printf '%s\n' 'deb-src http://deb.debian.org/debian forky main' > /etc/apt/sources.list.d/forky-source.list \
+              && apt-get install -y --no-install-recommends dpkg-dev build-essential fakeroot ca-certificates curl \
+              && sh /tmp/apt-sources
+          RUN printf '%s\n' 'deb-src http://deb.debian.org/debian forky main' > /etc/apt/sources.list.d/forky-source.list \
               && if [ "$SOURCE" = python-filelock ]; then \
                    printf '%s\n' 'deb-src [check-valid-until=no] https://snapshot.debian.org/archive/debian/20260720T000000Z/ forky main' > /etc/apt/sources.list.d/filelock-snapshot.list; \
                  fi \
@@ -90,7 +91,8 @@ jobs:
             if dpkg --compare-versions "$old" ge "$version"; then
               if [[ "$old" == "$version" && "$GITHUB_EVENT_NAME" == push ]]; then
                 git cat-file -e "${BEFORE_SHA}^{commit}"
-                if ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build; then
+                if ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build || \
+                       { [[ "$SOURCE" == brotli ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-brotli; }; then
                   echo "::error::Bump the backport revision for packaging changes"
                   exit 1
                 fi
@@ -113,23 +115,31 @@ jobs:
           ARG SOURCE_VERSION
           # These are build/test-only packages, never application runtime dependencies.
           RUN case "$SOURCE" in \
-                pyjwt) apt-get install -y --no-install-recommends -t trixie-backports debhelper ;; \
+                pyjwt|brotli) apt-get install -y --no-install-recommends -t trixie-backports debhelper ;; \
                 jsonpath-ng) apt-get install -y --no-install-recommends python3-pyinstaller pyinstaller ;; \
               esac \
               && apt-get build-dep -y "$SOURCE=$SOURCE_VERSION"
           EOF
           mkdir -p dist
+          builder=build
+          if [[ "$SOURCE" == brotli ]]; then builder=build-brotli; fi
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/work" -w /work backport-builder \
-            sh packages/python-backports/build "$BINARY" "$SOURCE" "$SOURCE_VERSION" "$VERSION" /work/dist
+            sh "packages/python-backports/$builder" "$BINARY" "$SOURCE" "$SOURCE_VERSION" "$VERSION" /work/dist
       - name: Verify upgrade and import
         if: steps.version.outputs.build == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          docker build -t backport-smoke -f - . <<'EOF'
+          FROM debian:trixie
+          COPY packages/twinvine/apt-sources /tmp/apt-sources
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+              && sh /tmp/apt-sources
+          EOF
           docker run --rm -v "$PWD/dist:/pkgs:ro" \
-            -v "$PWD/packages/python-backports/smoke:/smoke:ro" debian:trixie \
+            -v "$PWD/packages/python-backports/smoke:/smoke:ro" backport-smoke \
             sh /smoke "$BINARY" "$MODULE" "$VERSION"
       - name: Retain source inputs
         if: steps.version.outputs.build == 'true'

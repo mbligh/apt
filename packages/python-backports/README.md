@@ -27,3 +27,16 @@ source index, not signature verification. The resolver still requires a
 version in the upstream 3.x range. Older source must be reviewed for
 security fixes before use; the snapshot is not a substitute for security
 maintenance. No blanket test exclusions.
+
+## Prerequisite batch
+
+The next batch adds Brotli and all four of its coordinated binary packages,
+plus ufoLib2, Skia PathOps, uharfbuzz and Unicode 17 data. Keep Brotli's shared
+library, development files, CLI and Python extension at the same version.
+Test compression round trips and curl compatibility. Clean build/test images
+now enable the published signed backports at their ordinary low priority,
+so they can use prior successful backports to satisfy newer requirements.
+The first run may still fail urllib3 or fonttools because their prerequisites
+are not yet published. Retry those only after the dependency batch is indexed.
+Native dependencies may require additional review; no testing binaries or
+blanket test exclusions.
