@@ -201,11 +201,15 @@ def package(entry, output):
             shutil.copyfile(license_path, doc / license_path.name)
         (doc / "upstream.json").write_text(json.dumps(entry, indent=2) + "\n")
         (doc / "requires-dist").write_text("\n".join(meta.get_all("Requires-Dist", [])) + "\n")
+        conflicts = entry.get("conflicts", [])
+        for conflict in conflicts:
+            assert re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", conflict), conflict
+        conflict_field = "Conflicts: " + ", ".join(conflicts) + "\n" if conflicts else ""
         (control / "control").write_text(
             f"Package: {binary}\nVersion: {version}\nSection: python\n"
             "Priority: optional\nArchitecture: all\n"
             "Maintainer: mbligh <apt@mbligh.org>\n"
-            "Depends: " + ", ".join(dict.fromkeys(depends)) + "\n"
+            "Depends: " + ", ".join(dict.fromkeys(depends)) + "\n" + conflict_field +
             f"Description: {name} Python library (unofficial Debian package)\n"
             " One upstream distribution, installed into the system Python path.\n")
         for filename, command in (("postinst", f'if [ "$1" = configure ]; then py3compile -p {binary}; fi'),

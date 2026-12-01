@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [language, execjs, caption, swagger, subtitle]
+        group: [language, execjs, caption, swagger, subtitle, protobuf, hls]
     steps:
       - uses: actions/checkout@v5
         with:

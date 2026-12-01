@@ -2,12 +2,58 @@
 set -eu
 group=$1
 apt-get -o APT::Update::Error-Mode=any update
-apt-get install -y --no-install-recommends /pkgs/*.deb
+if [ "$group" = protobuf ]; then
+    # Check that existing stable compiler output still works after upgrading
+    # the Python runtime; never replace the C++ libraries or compiler.
+    apt-get install -y --no-install-recommends python3-protobuf protobuf-compiler python3-grpcio
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+    printf '%s\n' 'syntax = "proto3"; message Probe { string name = 1; int32 count = 2; }' > "$tmp/probe.proto"
+    protoc -I "$tmp" --python_out="$tmp" "$tmp/probe.proto"
+    PYTHONPATH="$tmp" python3 -c 'import probe_pb2; assert probe_pb2.Probe(name="test", count=42).count == 42'
+    compiler=$(dpkg-query -W -f='${Version}' protobuf-compiler)
+    export PYTHONPATH="$tmp"
+fi
+if [ "$group" = hls ]; then
+    # The two distributions install the same Python module. Verify the
+    # transaction is refused if it would remove the stable implementation.
+    apt-get install -y --no-install-recommends python3-m3u8
+    if apt-get -s --no-remove install /pkgs/*.deb; then
+        echo "Conflicting m3u8 packages unexpectedly co-installable" >&2
+        exit 1
+    fi
+    apt-get remove -y python3-m3u8
+fi
+apt-get install -y --no-remove --no-install-recommends /pkgs/*.deb
+if [ "$group" = protobuf ]; then
+    test "$(dpkg-query -W -f='${Version}' protobuf-compiler)" = "$compiler"
+fi
 python3 - "$group" <<'PY'
 import sys
 
 group = sys.argv[1]
-if group == "language":
+if group == "protobuf":
+    import grpc
+    import google.protobuf
+    from google.protobuf import json_format
+    from google.protobuf.internal import api_implementation
+    import probe_pb2
+    assert google.protobuf.__version__ == "6.33.6"
+    assert api_implementation.Type() == "python"
+    msg = probe_pb2.Probe(name="test", count=42)
+    assert probe_pb2.Probe.FromString(msg.SerializeToString()) == msg
+    assert json_format.Parse(json_format.MessageToJson(msg), probe_pb2.Probe()) == msg
+    with grpc.insecure_channel("127.0.0.1:1") as channel:
+        assert channel is not None
+elif group == "hls":
+    import m3u8
+    import importlib.metadata
+    assert importlib.metadata.version("rlaphoenix.m3u8") == "3.4.0"
+    playlist = m3u8.loads("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:9.0,\nsegment.ts\n#EXT-X-ENDLIST\n")
+    assert playlist.segments[0].uri == "segment.ts"
+    assert playlist.segments[0].duration == 9.0
+    assert m3u8.loads(playlist.dumps()).segments[0].uri == "segment.ts"
+elif group == "language":
     import langcodes
     import language_data
     assert langcodes.Language.get("en").display_name() == "English"

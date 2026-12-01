@@ -50,6 +50,18 @@ the aiohttp-swagger3 wheel SHA-256 against PyPI release metadata. Map attrs to D
 relax upstream requirements. No service plugins, DRM-related dependencies
 or other native extensions added in this batch.
 
+Additional independent dependencies: package Protobuf 6.33.6's pure-Python
+upstream wheel (Debian source remains 3.21) with a stable-protoc/grpcio
+upgrade smoke test and no C++ library/compiler replacement. Package the
+checksum-pinned rlaphoenix.m3u8 3.4.0 playlist parser with an explicit
+Conflict against Debian python3-m3u8; test that installation with --no-remove
+does not silently remove an existing implementation, and use a synthetic
+playlist for standalone functional testing. No changes to stable APT
+priority. Cryptography's <47 constraint excludes later security fixes;
+defer a replacement until a safe compatible version/patch is reviewed.
+pymp4's older construct pin, Swagger's fastjsonschema constraint, native
+Rust modules and Git-sourced distributions remain unresolved.
+
 ## TwinVine CLI packaging preview
 
 Pinned Envied framework source, Debian 13 amd64 and system Python 3.13. All Python library dependencies are normal Debian packages; upstream pyproject.toml is parsed to generate version-ranged Depends and audit the available Debian APT candidates. No bundled wheels, pip, uv, virtualenv or dependency lockfile. Explicit name/extra mappings, no silent fallback for unavailable, incompatible or direct Git dependencies. CI audits stable plus official and signed mbligh backports, preferring the normal APT candidate and considering compatible lower-priority versions. Temporarily omit mypy and bandit as development-only tools; revisit if runtime tests fail. CI retains the full dependency audit on failure, builds only once other requirements are satisfied and tests clean APT installation and offline startup/removal. Standard Debian multimedia dependencies, non-root launcher, XDG state, disabled remote service retrieval, update checks and upstream setup installer. AST-based source guards. No GUI or service plugins yet, so ITVX/Channel 4 are not functional. No R2 publication until dependency gaps, redistribution/service review and validation are resolved. See packages/twinvine/README.md.

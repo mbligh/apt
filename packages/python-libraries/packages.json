@@ -68,5 +68,30 @@
     "source": "subtitle_filter-1.5.1.tar.gz",
     "source_sha256": "3923f5e67f5358651e79974ccda325a84add96d5777cb6c71fc61b0d40badd73",
     "revision": 1
+  },
+  {
+    "group": "protobuf",
+    "name": "protobuf",
+    "version": "6.33.6",
+    "module": "google.protobuf",
+    "wheel": "protobuf-6.33.6-py3-none-any.whl",
+    "sha256": "77179e006c476e69bf8e8ce866640091ec42e1beb80b213c3900006ecfba6901",
+    "source": "protobuf-6.33.6.tar.gz",
+    "source_sha256": "a6768d25248312c297558af96a9f9c929e8c4cee0659cb07e780731095f38135",
+    "revision": 1
+  },
+  {
+    "group": "hls",
+    "name": "rlaphoenix-m3u8",
+    "version": "3.4.0",
+    "module": "m3u8",
+    "wheel": "rlaphoenix.m3u8-3.4.0-py3-none-any.whl",
+    "sha256": "cd2c22195c747d52c63189d4bd5f664e1fc5ea202f5a7396b7336581f26a2838",
+    "source": "rlaphoenix.m3u8-3.4.0.tar.gz",
+    "source_sha256": "6f8c71350bc8a07f2bd714d1e72b0a483455b9c6e5141a5a308bf264b6718504",
+    "conflicts": [
+      "python3-m3u8"
+    ],
+    "revision": 1
   }
 ]
