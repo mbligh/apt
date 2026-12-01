@@ -49,13 +49,20 @@ C
         test -s "$font"
         hb-shape "$font" office > "$tmp/shaped"
         cat "$tmp/shaped"
-        grep -q 'ffi' "$tmp/shaped"
+        # DejaVu may name the same U+FB03 ligature ffi or uniFB03.
+        grep -Eq '(ffi|uniFB03)=1\+' "$tmp/shaped"
+        echo "HarfBuzz shaping passed; testing subsetting"
+
         hb-subset "$font" --text=office --output-file="$tmp/subset.ttf"
         test -s "$tmp/subset.ttf"
+        hb-shape "$tmp/subset.ttf" office > "$tmp/subset-shaped"
+        cmp "$tmp/shaped" "$tmp/subset-shaped"
+        echo "HarfBuzz subsetting passed; checking Pango linkage"
         for package in libpango-1.0-0 libpangoft2-1.0-0; do
             library=$(dpkg-query -L "$package" | grep -E '/lib[^/]+\.so\.[0-9.]+$' | head -n 1)
             test -n "$library"
-            ldd -r "$library" > "$tmp/ldd"
+            echo "Checking $library"
+            ldd -r "$library" > "$tmp/ldd" 2>&1
             if grep -Eq 'not found|undefined symbol' "$tmp/ldd"; then
                 cat "$tmp/ldd"
                 exit 1
