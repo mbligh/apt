@@ -1,0 +1,193 @@
+#!/bin/sh
+# Package the upstream Python HTTP library. No runtime downloads or pip.
+set -eu
+umask 022
+test "$(id -u)" != 0
+test "$(dpkg --print-architecture)" = amd64
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$root/version"
+out=$(realpath -m "$1")
+mkdir -p "$out"
+version="$VERSION-$REVISION~bpo13+mbligh1"
+binary=python3-rnet
+published() {
+    apt-cache madison "$1" | awk -F'|' '/apt.mbligh.org/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2}' | grep -Fx "$version"
+}
+if published "$binary" && published "$binary-source"; then
+    echo "Already published: $binary and corresponding source $version"
+    exit 0
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cd "$tmp"
+python3 - "$VERSION" "$SOURCE_SHA256" <<'PY'
+import hashlib, json, sys, urllib.request, tarfile
+from pathlib import Path
+version, digest = sys.argv[1:]
+with urllib.request.urlopen("https://pypi.org/pypi/rnet/" + version + "/json", timeout=60) as response:
+    data = json.load(response)
+name = f"rnet-{version}.tar.gz"
+items = [x for x in data["urls"] if x["filename"] == name and not x["yanked"]]
+assert len(items) == 1
+item = items[0]
+assert item["digests"]["sha256"] == digest
+assert item["url"].startswith("https://files.pythonhosted.org/")
+with urllib.request.urlopen(item["url"], timeout=120) as response:
+    payload = response.read(32 * 1024 * 1024 + 1)
+assert len(payload) <= 32 * 1024 * 1024
+assert hashlib.sha256(payload).hexdigest() == digest
+Path(name).write_bytes(payload)
+with tarfile.open(name) as archive:
+    archive.extractall(filter="data")
+Path("epoch").write_text(str(int(__import__("datetime").datetime.fromisoformat(item["upload_time_iso_8601"].replace("Z", "+00:00")).timestamp())))
+PY
+export SOURCE_DATE_EPOCH=$(cat epoch)
+cd "$tmp/rnet-$VERSION"
+# Never resolve unlocked Rust dependencies silently.
+test -s Cargo.lock || { echo "Release sdist lacks Cargo.lock; review before proceeding" >&2; exit 1; }
+test -f LICENSE
+python3 - "$VERSION" <<'PY'
+import sys, tomllib
+from pathlib import Path
+cargo = tomllib.loads(Path("Cargo.toml").read_text())
+project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
+assert cargo["package"]["version"] == sys.argv[1]
+assert cargo["package"]["name"] == project["name"] == "rnet"
+assert cargo["package"]["license"] == "GPL-3.0"
+assert not project.get("dependencies", [])
+PY
+export CARGO_HOME="$tmp/cargo"
+export CARGO_TARGET_DIR="$tmp/target"
+export CARGO_BUILD_JOBS=2
+export CARGO_PROFILE_RELEASE_LTO=false
+export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+export PYO3_PYTHON=/usr/bin/python3
+cargo --version
+rustc --version
+cargo install --locked --version "=$MATURIN_VERSION" --root "$tmp/maturin" maturin
+mkdir -p "$CARGO_HOME"
+sha256sum Cargo.lock > "$tmp/lock.sha256"
+cargo vendor --locked "$tmp/vendor" > "$CARGO_HOME/config.toml"
+# Archive corresponding source, including the native TLS dependency's source,
+# before building. Retain the source package permanently alongside the deb.
+mkdir -p "$out/source"
+cp "$tmp/rnet-$VERSION.tar.gz" Cargo.lock "$out/source/"
+cp "$CARGO_HOME/config.toml" "$out/source/cargo-vendor.toml"
+tar -C "$tmp" -czf "$out/source/rnet-rust-vendor.tar.gz" vendor
+cp "$root/version" "$root/build" "$root/smoke" "$out/source/"
+cp "$root/../../.github/workflows/package-rnet.yml" "$out/source/"
+cp "$root/../twinvine/apt-sources" "$out/source/"
+export CARGO_NET_OFFLINE=true
+"$tmp/maturin/bin/maturin" build --release --locked --offline \
+    --compatibility linux --interpreter /usr/bin/python3 --out "$tmp/wheels"
+sha256sum -c "$tmp/lock.sha256"
+set -- "$tmp"/wheels/*.whl
+test "$#" = 1
+test -f "$1"
+pkg="$tmp/pkg"
+pythonpath="$pkg/usr/lib/python3/dist-packages"
+doc="$pkg/usr/share/doc/$binary"
+mkdir -p "$pythonpath" "$doc" "$pkg/DEBIAN"
+python3 - "$1" "$pythonpath" "$VERSION" <<'PY'
+from pathlib import Path, PurePosixPath
+import email, sys, zipfile
+wheel, dest, version = sys.argv[1:]
+with zipfile.ZipFile(wheel) as z:
+    for item in z.infolist():
+        p = PurePosixPath(item.filename)
+        assert not p.is_absolute() and ".." not in p.parts and "\\" not in item.filename
+        assert not item.filename.endswith(".pth") and not p.parts[0].endswith(".data")
+        assert (item.external_attr >> 16) & 0o170000 != 0o120000
+    meta = [p for p in z.namelist() if p.endswith(".dist-info/METADATA")]
+    assert len(meta) == 1
+    metadata = email.message_from_bytes(z.read(meta[0]))
+    assert metadata["Name"] == "rnet" and metadata["Version"] == version
+    assert not metadata.get_all("Requires-Dist")
+    z.extractall(dest)
+PY
+set -- "$pythonpath"/rnet/*.so
+test "$#" = 1
+test -f "$1"
+lib="$1"
+readelf -h "$lib"
+readelf -d "$lib"
+cp LICENSE "$doc/LICENSE"
+cp "$root/version" "$doc/upstream-version"
+python3 - "$tmp/vendor" "$doc/rust-licenses" <<'PY'
+from pathlib import Path
+import shutil, sys
+vendor, out = map(Path, sys.argv[1:])
+for crate in sorted(vendor.iterdir()):
+    if not crate.is_dir():
+        continue
+    dest = out / crate.name
+    dest.mkdir(parents=True)
+    for f in crate.iterdir():
+        if f.is_file() and f.name.upper().startswith(("LICENSE", "COPYING", "NOTICE", "COPYRIGHT")):
+            shutil.copy2(f, dest / f.name)
+    shutil.copy2(crate / "Cargo.toml", dest / "Cargo.toml")
+PY
+cd "$tmp"
+mkdir -p debian
+cat > debian/control <<'CONTROL'
+Source: python3-rnet
+Section: python
+Priority: optional
+Maintainer: mbligh <apt@mbligh.org>
+
+Package: python3-rnet
+Architecture: amd64
+Description: Python HTTP client
+CONTROL
+shlibs=$(dpkg-shlibdeps -O -e"$lib" | sed -n 's/^shlibs:Depends=//p')
+test -n "$shlibs"
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: $binary
+Version: $version
+Architecture: amd64
+Section: python
+Priority: optional
+Maintainer: mbligh <apt@mbligh.org>
+Depends: python3 (>= 3.13), python3 (<< 3.14), ca-certificates, $shlibs
+Suggests: python3-rnet-source (= $version)
+Description: Native Python HTTP client library
+ Built for Debian from upstream source with locked Rust dependencies.
+ Corresponding source is available in python3-rnet-source.
+CONTROL
+cat > "$pkg/DEBIAN/postinst" <<'SCRIPT'
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then py3compile -p python3-rnet; fi
+SCRIPT
+cat > "$pkg/DEBIAN/prerm" <<'SCRIPT'
+#!/bin/sh
+set -eu
+py3clean -p python3-rnet
+SCRIPT
+chmod 755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/prerm"
+find "$pkg" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+dpkg-deb --build --root-owner-group "$pkg" "$out/$binary"_"$version"_amd64.deb
+# Deliver complete corresponding source in an optional, separately
+# installable package rather than depending on expiring CI artifacts.
+srcpkg="$tmp/srcpkg"
+srcdoc="$srcpkg/usr/share/doc/$binary-source"
+mkdir -p "$srcdoc" "$srcpkg/DEBIAN"
+cp -a "$out/source/." "$srcdoc/"
+cp "$doc/LICENSE" "$srcdoc/LICENSE"
+cat > "$srcpkg/DEBIAN/control" <<CONTROL
+Package: $binary-source
+Version: $version
+Architecture: all
+Section: devel
+Priority: optional
+Maintainer: mbligh <apt@mbligh.org>
+Description: Corresponding source for python3-rnet
+ Upstream source, locked vendored dependencies and build scripts.
+CONTROL
+dpkg-deb --build -Znone --root-owner-group "$srcpkg" "$out/$binary-source"_"$version"_all.deb
+git init -q "$tmp/testsrc"
+git -C "$tmp/testsrc" fetch --depth=1 https://github.com/0x676e67/wreq-python.git "$TEST_COMMIT"
+git -C "$tmp/testsrc" checkout --detach FETCH_HEAD
+test "$(git -C "$tmp/testsrc" rev-parse HEAD)" = "$TEST_COMMIT"
+mkdir "$out/tests"
+cp "$tmp/testsrc/tests/header_map_test.py" "$out/tests/"
