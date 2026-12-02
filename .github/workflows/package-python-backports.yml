@@ -149,7 +149,7 @@ jobs:
                 python-scrapy) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports python3-backports.zstd/trixie-backports ;; \
                 python-cryptography) apt-get install -y --no-install-recommends cargo/trixie-backports rustc/trixie-backports \
                     python3-cryptography-vectors/trixie-backports python3-cffi/trixie-backports python3-cffi-backend/trixie-backports \
-                    debhelper dh-python dh-sequence-python3 python3-all-dev python3-setuptools \
+                    debhelper dh-python dh-sequence-python3 pybuild-plugin-pyproject python3-all-dev python3-setuptools \
                     libssl-dev libzstd-dev pkg-config python3-bcrypt python3-certifi python3-pretend \
                     python3-pytest python3-pytest-benchmark python3-pytest-xdist python3-pytest-cov \
                     binutils patch ;; \

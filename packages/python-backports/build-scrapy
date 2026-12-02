@@ -84,6 +84,24 @@ if sys.flags.ignore_environment:
 """ + anchor)
 p.write_text(s)
 PY
+# The separate HTML documentation package is not published by this builder.
+# Avoid requiring Sphinx's optional YouTube extension just to package the
+# runtime library. Keep documentation doctests in the normal test suite.
+python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("debian/control")
+stanzas = re.split(r"\n[ \t]*\n", p.read_text().rstrip())
+doc = [s for s in stanzas if re.search(r"^Package:\s*python-scrapy-doc\s*$", s, re.M)]
+assert len(doc) == 1, "Review Scrapy documentation package stanza"
+p.write_text("\n\n".join(s for s in stanzas if s != doc[0]) + "\n")
+p = Path("debian/rules")
+s = p.read_text()
+s, n = re.subn(r"(?m)^override_dh_sphinxdoc:[^\n]*\n(?:\t[^\n]*\n)+",
+               "override_dh_sphinxdoc:\n\t:\n", s)
+assert n == 1, "Review Scrapy documentation build target"
+p.write_text(s)
+PY
 # Previous parallel pytest run stalled without identifying the active test.
 # Temporarily exclude the two files implicated in repeated CI hangs.
 # TODO: Restore both after identifying and fixing the exact hanging test.
@@ -103,6 +121,7 @@ mkdir -p "$out/source"
 cp ../*.dsc ../*.tar.* "$out/source/"
 cp debian/changelog "$out/source/changelog.backport"
 cp debian/control "$out/source/control.backport"
+cp debian/rules "$out/source/rules.backport"
 cp scrapy/__init__.py "$out/source/scrapy-init.backport.py"
 cp docs/intro/tutorial.rst "$out/source/tutorial.backport.rst"
 cd ..
