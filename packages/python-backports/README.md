@@ -143,3 +143,13 @@ add an explicit binary dependency for Scrapy. urllib3's remaining local
 socket connection refusal is retried with all tests enabled. Cryptography
 can now use the published vectors. Swagger remains blocked by its strict
 fastjsonschema upper bound.
+
+## Build review follow-up
+
+Swagger and backports.zstd passed and published. uharfbuzz source builds need
+SETUPTOOLS_SCM_PRETEND_VERSION from the Debian upstream release version.
+urllib3's localhost. test now explicitly resolves through an IPv4 hosts
+entry in its build container; no runtime or test assertions changed.
+Shared APT source setup retries signed index mismatches with bounded delays
+and no-cache requests. Cryptography still needs the newer Rust crate
+family and maturin; no testing binary packages or bundled OpenSSL.

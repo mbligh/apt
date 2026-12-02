@@ -14,4 +14,15 @@ case "$code" in
         ;;
     *) echo "Unexpected private backports InRelease HTTP $code" >&2; exit 1 ;;
 esac
-apt-get -o APT::Update::Error-Mode=any update
+# Signed indexes are updated independently of clients. Retry transient
+# mirror sync/cache mismatches, never accept a mismatched checksum.
+printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::No-Cache "true";' \
+    'Acquire::https::No-Cache "true";' > /etc/apt/apt.conf.d/90-mbligh-ci-retries
+for delay in 0 5 15 30; do
+    sleep "$delay"
+    if apt-get -o APT::Update::Error-Mode=any update; then
+        exit 0
+    fi
+    echo "APT index update failed; retrying authenticated indexes" >&2
+done
+exit 1

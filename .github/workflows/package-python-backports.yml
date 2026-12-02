@@ -92,7 +92,7 @@ jobs:
               && if [ "$SOURCE" = appdirs ]; then \
                    printf '%s\n' 'deb-src http://deb.debian.org/debian bookworm main' > /etc/apt/sources.list.d/appdirs-source.list; \
                  fi \
-              && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+              && sh /tmp/apt-sources
           EOF
           source_version=$(docker run --rm -v "$PWD/packages/python-backports/resolve:/resolve:ro" \
             backport-source sh /resolve "$SOURCE" "$MINIMUM" "$MAXIMUM")
@@ -112,7 +112,8 @@ jobs:
                        { [[ "$SOURCE" == spirv-tools ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-spirv; } || \
                        { [[ "$SOURCE" == python-marisa-trie ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-marisa; } || \
                        { [[ "$SOURCE" == python-urllib3 ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-urllib3; } || \
-                       { [[ "$SOURCE" == python-scrapy ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-scrapy; }; then
+                       { [[ "$SOURCE" == python-scrapy ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-scrapy; } || \
+                       { [[ "$SOURCE" == uharfbuzz ]] && ! git diff --quiet "$BEFORE_SHA" HEAD -- packages/python-backports/build-uharfbuzz; }; then
                   echo "::error::Bump the backport revision for packaging changes"
                   exit 1
                 fi
@@ -172,8 +173,15 @@ jobs:
             python-marisa-trie) builder=build-marisa ;;
             python-urllib3) builder=build-urllib3 ;;
             python-scrapy) builder=build-scrapy ;;
+            uharfbuzz) builder=build-uharfbuzz ;;
           esac
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+          build_args=()
+          if [[ "$SOURCE" == python-urllib3 ]]; then
+            # A trailing-dot FQDN must resolve to the local IPv4 test server,
+            # not the container's external DNS resolver.
+            build_args+=(--add-host localhost.:127.0.0.1)
+          fi
+          docker run --rm "${build_args[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/work" -w /work backport-builder \
             sh "packages/python-backports/$builder" "$BINARY" "$SOURCE" "$SOURCE_VERSION" "$VERSION" /work/dist
       - name: Verify upgrade and import
