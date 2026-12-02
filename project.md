@@ -369,3 +369,8 @@ if Actions is disabled or the private-source checkout loses access.
 ## Latest build review
 
 Swagger's full compatibility test suite passed, and backports.zstd is now published. uharfbuzz had a strict version-metadata failure (225 tests passed); set setuptools-scm's release version from the authenticated Debian source version, retaining all tests. urllib3's repeated FQDN-dot test failure is addressed with a build-container-only localhost. IPv4 hosts entry, not by changing runtime code or dropping the test. Retry signed APT indexes with bounded delays and no-cache requests on mirror sync mismatch. Cryptography is blocked by Debian Rust crate build dependencies (asn1 0.23, cc >=1.2.34, openssl >=0.10.73, openssl-sys >=0.9.109, PyO3 0.27 and maturin >=1.9.4); keep it blocked pending a coordinated build dependency solution. Do not install testing binaries or silently substitute a bundled OpenSSL wheel.
+
+
+## TwinVine current handover
+
+See [twinvine.md](twinvine.md) for the current state, constraints, explicit temporary test exclusions, Cargo vendoring decision and remaining work. It supersedes conflicting historical TwinVine/backport status notes above.

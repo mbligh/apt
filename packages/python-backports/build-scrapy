@@ -57,6 +57,33 @@ elif not re.search(r"\bpython3-backports\.zstd\b", field.group()):
                   + stanzas[i][field.end():])
 p.write_text("\n\n".join(stanzas))
 PY
+# The newer cssselect representation contains a redundant class predicate.
+# Adjust only the documentation example for trixie's older cssselect.
+# OpenSSL 3.5 may also read SSLKEYLOGFILE directly, bypassing Python's -E.
+# Remove that variable before importing Scrapy's TLS-dependent modules when
+# Python is explicitly ignoring the environment; keep the security test.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("docs/intro/tutorial.rst")
+s = p.read_text()
+old = "@class and contains(@class, 'quote') and contains(concat"
+new = "@class and contains(concat"
+assert old in s, "Review cssselect documentation patch"
+p.write_text(s.replace(old, new))
+p = Path("scrapy/__init__.py")
+s = p.read_text()
+anchor = "# Declare top-level shortcuts"
+assert s.count(anchor) == 1
+s = s.replace(anchor, """# Python -E must also suppress native OpenSSL key logging.
+if sys.flags.ignore_environment:
+    import os
+
+    os.environ.pop("SSLKEYLOGFILE", None)
+    del os
+
+""" + anchor)
+p.write_text(s)
+PY
 # Previous parallel pytest run stalled without identifying the active test.
 # Temporarily exclude the two files implicated in repeated CI hangs.
 # TODO: Restore both after identifying and fixing the exact hanging test.
@@ -76,6 +103,8 @@ mkdir -p "$out/source"
 cp ../*.dsc ../*.tar.* "$out/source/"
 cp debian/changelog "$out/source/changelog.backport"
 cp debian/control "$out/source/control.backport"
+cp scrapy/__init__.py "$out/source/scrapy-init.backport.py"
+cp docs/intro/tutorial.rst "$out/source/tutorial.backport.rst"
 cd ..
 found=0
 for deb in ./*.deb; do

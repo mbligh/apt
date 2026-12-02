@@ -24,7 +24,13 @@ case "$module" in
     urllib3) apt-get install -y --no-install-recommends "$binary" python3-requests ;;
     *) apt-get install -y --no-install-recommends "$binary" ;;
 esac
-apt-get install -y --no-remove --no-install-recommends /pkgs/*.deb
+# Select only necessary backports alongside the local upgrade, not a suite-wide target.
+set -- /pkgs/*.deb
+case "$module" in
+    fontTools) set -- "$@" unicode-data/trixie-backports ;;
+    cryptography) set -- "$@" python3-cffi/trixie-backports python3-cffi-backend/trixie-backports ;;
+esac
+apt-get install -y --no-remove --no-install-recommends "$@"
 test "$(dpkg-query -W -f='${Version}' "$binary")" = "$expected"
 if [ "$module" = unicode_data ]; then
     test -s /usr/share/unicode/UnicodeData.txt
