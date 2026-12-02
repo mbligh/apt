@@ -1,5 +1,5 @@
 # binary-package source-package minimum maximum-exclusive import revision
-python3-urllib3 python-urllib3 2.6.3 3 urllib3 1
+python3-urllib3 python-urllib3 2.6.3 3 urllib3 2
 python3-filelock python-filelock 3.20.3 4 filelock 1
 python3-fonttools fonttools 4.60.2 5 fontTools 1
 python3-rich-click python-rich-click 1.9.8 - rich_click 1
@@ -16,7 +16,7 @@ unicode-data unicode-data 17 18 unicode_data 1
 python3-appdirs appdirs 1.4.4 2 appdirs 1
 cython3 cython 3.1 4 Cython 1
 python3-aiohttp python-aiohttp 3.14.0 4 aiohttp 1
-python3-scrapy python-scrapy 2.14.0 3 scrapy 1
+python3-scrapy python-scrapy 2.14.0 3 scrapy 2
 # Cython bindings required by language-data (different from python3-marisa).
 python3-marisa-trie python-marisa-trie 1.1.0 - marisa_trie 1
 python3-sphinx-scrapy python-sphinx-scrapy 0.8.8 - sphinx_scrapy 1

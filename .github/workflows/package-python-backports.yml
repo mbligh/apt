@@ -177,9 +177,9 @@ jobs:
           esac
           build_args=()
           if [[ "$SOURCE" == python-urllib3 ]]; then
-            # A trailing-dot FQDN must resolve to the local IPv4 test server,
-            # not the container's external DNS resolver.
-            build_args+=(--add-host localhost.:127.0.0.1)
+            # SocketServerThread prefers IPv6 when localhost resolves to ::1.
+            # Make the dotted spelling resolve to both loopback families too.
+            build_args+=(--add-host localhost.:127.0.0.1 --add-host localhost.:::1)
           fi
           docker run --rm "${build_args[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/work" -w /work backport-builder \
