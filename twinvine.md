@@ -22,15 +22,13 @@ Last updated: 2026-12-02. This is the current handover and plan; older entries i
 
 ## Verified state
 
-Latest completed [backport run 46954607070](https://github.com/mbligh/apt/actions/runs/46954607070): 26/27 package jobs successful, 1 failed; plan and publish successful. Successful jobs include previously published versions skipped by design. Latest successful [R2 publication](https://github.com/mbligh/apt/actions/runs/46929960107). FontTools 4.65.0 revision 3 and Cryptography 46.0.7 revision 5 passed build and upgrade smoke checks and were published.
+Latest completed [backport run 46960422232](https://github.com/mbligh/apt/actions/runs/46960422232): all 27/27 package jobs successful; plan and publish successful (29/29 overall). Successful jobs include previously published versions skipped by design. Latest successful [R2 publication 46962102155](https://github.com/mbligh/apt/actions/runs/46962102155). FontTools 4.65.0 revision 3, Cryptography 46.0.7 revision 5 and Scrapy 2.19.0 revision 8 all passed packaging and clean upgrade smoke checks and were published.
 
 Requests, urllib3, CFFI and matching native backend, HarfBuzz, uharfbuzz, Skia, PathOps, SPIR-V tools and headers, Cython, Unicode data, backports.zstd, Cryptography test vectors, Brotli, ufoLib2, Protobuf, rlaphoenix.m3u8, appdirs, filelock, PyJWT, jsonpath-ng, rich-click, isodate, aiohttp, MARISA Trie, langcodes/language-data, sphinx-scrapy, Trove classifiers and Swagger compatibility work have succeeded. CFFI: 1,971 tests passed. urllib3: fixed dotted localhost IPv4/IPv6 resolution, no additional exclusions.
 
-### Remaining failed jobs and fixes in this commit
+### Scrapy: resolved
 
-| Package | Observed failure | Change (not verified yet) |
-| --- | --- | --- |
-| Scrapy 2.19.0 | Revision 7 built the runtime deb, 5,485 passed, 254 skipped, 20 deselected, 27 xfailed. Clean upgrade failed to import brotli or brotlicffi; stable aiohttp 3.11.16 was also selected despite upstream requiring >=3.13.3. | Restore upstream CPython versioned dependencies for Brotli >=1.2.0, backports.zstd >=1.3.0 and aiohttp >=3.13.3. Test with backported aiohttp and explicitly opt into the required signed backports for the clean upgrade. Exercise both compression codecs and decompression limits. Revision 8. |
+[Revision 8 job](https://github.com/mbligh/apt/actions/runs/46960422232/job/143746666032) built `2.19.0-3~bpo13+mbligh8`, passed 5,485 tests (254 skipped, 20 deselected, 27 xfailed), clean upgrade and import, Brotli/Zstandard decompression and size-limit smoke checks. Explicit runtime relationships for Brotli >=1.2.0, aiohttp >=3.13.3 and backports.zstd >=1.3.0 resolve earlier installation failures. Separate HTML documentation package omitted; documentation doctests retained. Source and binary artifacts retained; signed publication succeeded.
 
 Scrapy previously stalled twice at 57% for almost six hours. Temporary exclusions explicitly requested: tests/test_commands.py and tests/test_feedexport_storages.py. Exact hanging function remains unknown. Keep verbose output, 60-second stack dumps and 30-minute total build timeout; narrow or restore these exclusions after diagnosis. The CSS documentation patch changes only representation; the TLS patch changes behavior only under Python -E/-I. Both previously failing tests now pass. See https://docs.openssl.org/3.5/man7/openssl-env/.
 
@@ -38,10 +36,10 @@ Cryptography uses pinned Maturin 1.9.4 built with Cargo and the upstream lockfil
 
 ## Dependency audit and remaining work
 
-Last actual [TwinVine audit 46775489361](https://github.com/mbligh/apt/actions/runs/46775489361) had 11 unresolved direct requirements. urllib3, FontTools and Cryptography have since passed/published, leaving an estimated 8; rerun the audit after publishing fixes to establish the exact count.
+Last actual [TwinVine audit 46775489361](https://github.com/mbligh/apt/actions/runs/46775489361) had 11 unresolved direct requirements. urllib3, FontTools, Cryptography and Scrapy have since passed and published, leaving an estimated seven. This is an estimate, not a fresh audit result. The next action is to rerun the existing audit against current signed APT indices; the preview must continue to fail closed on unresolved dependencies. Record the exact TSV results once that run finishes.
 
-- Existing backport to finish: scrapy >=2.14,<3.
-- Other general libraries to assess/package: pymp4 >=1.4,<2; wasmtime >=41; rnet >=2.4.2; separately reviewed Git dependencies subby and mediaexport.
+- Existing backport matrix complete; do not rebuild published unchanged versions. Revisit Scrapy's two temporary test exclusions separately, using bounded diagnostic runs.
+- After audit, prioritize general-purpose library packaging where required: pymp4 >=1.4,<2, wasmtime >=41, rnet >=2.4.2. Determine availability, build dependencies and licensing first; separately review the scope and redistribution terms of Git dependencies subby and mediaexport. Keep native components build-time vendored where necessary and test independently.
 - Deferred requirements: pywidevine[serve] >=1.8,<2 and pyplayready >=0.8.3,<0.9. Review lawful/authorized use and redistribution; do not implement DRM circumvention, key extraction or unauthorized access. Assess whether these can be optional for the supported scope.
 - Inspect any further failures; publish only passing packages. Repeat audit with signed indices, ensure dependency resolution with normal APT priorities (explicitly select needed backports), test clean installation, offline CLI startup, upgrade and removal. Verify package dependency metadata and avoid any runtime bootstrap downloads.
 - CLI preview is not a working application release. Document unsupported features and remaining dependencies before deciding readiness.
