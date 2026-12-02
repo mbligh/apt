@@ -89,10 +89,11 @@ elif group == "pymp4":
     assert version("construct28") == "2.8.8"
     assert version("pymp4") == "1.4.0"
     assert construct.__version__.startswith("2.10.")
-    box = Box.build(dict(type=b"ftyp", major_brand="iso5",
-                         minor_version=1, compatible_brands=["iso5", "avc1"]))
+    box = Box.build(dict(type=b"ftyp", major_brand=b"iso5",
+                         minor_version=1, compatible_brands=[b"iso5", b"avc1"]))
     parsed = Box.parse(box)
-    assert parsed.major_brand == "iso5"
+    assert parsed.major_brand == b"iso5"
+    assert parsed.compatible_brands == [b"iso5", b"avc1"]
     assert Box.build(parsed) == box
 elif group == "subtitle":
     import subtitle_filter
