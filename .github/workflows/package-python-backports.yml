@@ -152,7 +152,7 @@ jobs:
                     debhelper dh-python dh-sequence-python3 python3-all-dev python3-setuptools \
                     libssl-dev pkg-config python3-bcrypt python3-certifi python3-pretend \
                     python3-pytest python3-pytest-benchmark python3-pytest-xdist python3-pytest-cov \
-                    python3-pytest-randomly binutils patch ;; \
+                    binutils patch ;; \
                 python-marisa-trie) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
                 uharfbuzz) apt-get install -y --no-remove --no-install-recommends cython3/trixie-backports \
                     libharfbuzz-dev/trixie-backports libharfbuzz0b/trixie-backports \
@@ -161,7 +161,7 @@ jobs:
                     gir1.2-harfbuzz-0.0/trixie-backports \
                     libharfbuzz-gpu0/trixie-backports libharfbuzz-raster0/trixie-backports libharfbuzz-vector0/trixie-backports ;; \
                 skia-pathops) apt-get install -y --no-install-recommends cython3/trixie-backports libskia-dev/trixie-backports libskia146/trixie-backports ;; \
-                fonttools) apt-get install -y --no-install-recommends python3-ufolib2/trixie-backports unicode-data/trixie-backports \
+                fonttools) apt-get install -y --no-install-recommends cython3/trixie-backports python3-ufolib2/trixie-backports unicode-data/trixie-backports \
                     libharfbuzz0b/trixie-backports libharfbuzz-subset0/trixie-backports \
                     libharfbuzz-raster0/trixie-backports libharfbuzz-vector0/trixie-backports libharfbuzz-gpu0/trixie-backports \
                     python3-uharfbuzz/trixie-backports python3-skia-pathops/trixie-backports ;; \

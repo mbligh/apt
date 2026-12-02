@@ -57,7 +57,19 @@ elif not re.search(r"\bpython3-backports\.zstd\b", field.group()):
                   + stanzas[i][field.end():])
 p.write_text("\n\n".join(stanzas))
 PY
-dpkg-buildpackage -us -uc -b
+# Previous parallel pytest run stalled without identifying the active test.
+# Keep the full Debian test selection; print test names and worker stack traces.
+# Bound the complete build so it cannot hold up publishing other packages.
+export PYTEST_ADDOPTS="${PYTEST_ADDOPTS:+$PYTEST_ADDOPTS }-vv -o faulthandler_timeout=60"
+if timeout --signal=TERM --kill-after=30s 30m dpkg-buildpackage -us -uc -b; then
+    :
+else
+    status=$?
+    if [ "$status" = 124 ] || [ "$status" = 137 ]; then
+        echo "Scrapy build/test timed out; inspect pytest worker stack traces above" >&2
+    fi
+    exit "$status"
+fi
 mkdir -p "$out/source"
 cp ../*.dsc ../*.tar.* "$out/source/"
 cp debian/changelog "$out/source/changelog.backport"
