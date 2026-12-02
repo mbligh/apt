@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tokenize
+import io
 import urllib.request
 import zipfile
 
@@ -44,7 +46,7 @@ def run(*args, **kwargs):
 def download(entry, filename, expected, directory):
     assert re.fullmatch(r"[0-9a-f]{64}", expected)
     assert Path(filename).name == filename
-    url = "https://pypi.org/pypi/{}/{}/json".format(entry["name"], entry["version"])
+    url = "https://pypi.org/pypi/{}/{}/json".format(entry.get("source_name", entry["name"]), entry["version"])
     with urllib.request.urlopen(url, timeout=60) as stream:
         data = json.load(stream)
     matches = [item for item in data["urls"] if item["filename"] == filename]
@@ -114,6 +116,45 @@ def relationships(raw):
     return result
 
 
+def rename_construct_imports(path):
+    """Rename Python NAME tokens, without changing binary formats or strings."""
+    original = path.read_bytes()
+    tokens = list(tokenize.tokenize(io.BytesIO(original).readline))
+    updated = [t._replace(string="construct28")
+               if t.type == tokenize.NAME and t.string == "construct" else t
+               for t in tokens]
+    if tokens != updated:
+        path.write_bytes(tokenize.untokenize(updated))
+
+
+def prepare_construct28(src):
+    # Keep the incompatible old API in an independently installed namespace.
+    # No files under Debian's existing construct module are modified.
+    for path in (src / "construct").rglob("*.py"):
+        rename_construct_imports(path)
+    core = src / "construct/core.py"
+    text = core.read_text()
+    assert "collections.Sequence" in text
+    text = text.replace("import collections\n", "import collections\nimport collections.abc\n")
+    text = text.replace("collections.Sequence", "collections.abc.Sequence")
+    core.write_text(text)
+    (src / "construct").rename(src / "construct28")
+    setup = src / "setup.py"
+    text = setup.read_text()
+    assert 'name = "construct"' in text
+    text = re.sub(r"""(['"])construct(?=['".])""", r"\1construct28", text)
+    setup.write_text(text)
+
+
+def prepare_pymp4(src):
+    for path in (src / "src/pymp4").rglob("*.py"):
+        rename_construct_imports(path)
+    metadata = src / "pyproject.toml"
+    text = metadata.read_text()
+    assert text.count('construct = "2.8.8"') == 1
+    metadata.write_text(text.replace('construct = "2.8.8"', 'construct28 = "2.8.8"'))
+
+
 def package(entry, output):
     name = canonicalize_name(entry["name"])
     assert name == entry["name"]
@@ -142,7 +183,13 @@ def package(entry, output):
             raise RuntimeError("Expected one source directory")
         src = roots[0]
         env = {**os.environ, "SOURCE_DATE_EPOCH": str(epoch), "PYTHONHASHSEED": "0"}
-        if entry.get("compatibility_patch"):
+        if entry.get("compatibility_patch") == "construct28-namespace":
+            assert name == "construct28" and entry["version"] == "2.8.8"
+            prepare_construct28(src)
+        elif entry.get("compatibility_patch") == "pymp4-construct28":
+            assert name == "pymp4" and entry["version"] == "1.4.0"
+            prepare_pymp4(src)
+        elif entry.get("compatibility_patch"):
             assert name == "aiohttp-swagger3" and entry["version"] == "0.10.0"
             assert entry["compatibility_patch"] == "fastjsonschema-2.21"
             assert entry["build_from_source"]
@@ -240,7 +287,11 @@ def package(entry, output):
         inputs = output / "source"
         inputs.mkdir(exist_ok=True)
         shutil.copyfile(source, inputs / source.name)
-        if entry.get("compatibility_patch"):
+        if entry.get("compatibility_patch") in ("construct28-namespace", "pymp4-construct28"):
+            patched = inputs / (name + "-patched-source.tar.gz")
+            with tarfile.open(patched, "w:gz") as archive:
+                archive.add(src, arcname=src.name)
+        elif entry.get("compatibility_patch"):
             shutil.copyfile(src / "requirements.txt", inputs / "swagger-requirements.backport")
             shutil.copyfile(src / "setup.py", inputs / "swagger-setup.backport")
         print("Built", binary, version, "Depends:", ", ".join(dict.fromkeys(depends)))

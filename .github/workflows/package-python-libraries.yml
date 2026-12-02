@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [language, execjs, caption, swagger, subtitle, protobuf, hls]
+        group: [language, execjs, caption, swagger, subtitle, protobuf, hls, pymp4]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -34,7 +34,7 @@ jobs:
           RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
               && sh /tmp/apt-sources \
               && apt-get install -y --no-install-recommends python3 python3-packaging python3-installer \
-                 python3-build python3-setuptools python3-wheel dpkg-dev
+                 python3-build python3-setuptools python3-wheel python3-poetry-core dpkg-dev
           EOF
           mkdir -p dist
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
@@ -67,6 +67,16 @@ jobs:
             test "$(git -C "$testdir" rev-parse HEAD)" = "$commit"
             test -d "$testdir/tests"
             test_args=(-v "$testdir/tests:/swagger-tests:ro")
+          elif [[ "$GROUP" == pymp4 ]]; then
+            commit=$(python3 -c 'import json; print(next(x["test_commit"] for x in json.load(open("packages/python-libraries/packages.json")) if x["name"]=="pymp4"))')
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+            testdir=$(mktemp -d)
+            git -C "$testdir" init
+            git -C "$testdir" fetch --depth=1 https://github.com/beardypig/pymp4.git "$commit"
+            git -C "$testdir" checkout --detach FETCH_HEAD
+            test "$(git -C "$testdir" rev-parse HEAD)" = "$commit"
+            test -d "$testdir/tests"
+            test_args=(-v "$testdir/tests:/pymp4-tests:ro")
           fi
           docker run --rm -v "$PWD/dist:/pkgs:ro" \
             -v "$PWD/packages/python-libraries/smoke:/smoke:ro" "${test_args[@]}" library-smoke \

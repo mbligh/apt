@@ -96,5 +96,29 @@
       "python3-m3u8"
     ],
     "revision": 1
+  },
+  {
+    "group": "pymp4",
+    "name": "construct28",
+    "source_name": "construct",
+    "version": "2.8.8",
+    "module": "construct28",
+    "source": "construct-2.8.8.tar.gz",
+    "source_sha256": "1b84b8147f6fd15bcf64b737c3e8ac5100811ad80c830cb4b2545140511c4157",
+    "revision": 1,
+    "build_from_source": true,
+    "compatibility_patch": "construct28-namespace"
+  },
+  {
+    "group": "pymp4",
+    "name": "pymp4",
+    "version": "1.4.0",
+    "module": "pymp4",
+    "source": "pymp4-1.4.0.tar.gz",
+    "source_sha256": "bc9e77732a8a143d34c38aa862a54180716246938e4bf3e07585d19252b77bb5",
+    "revision": 1,
+    "build_from_source": true,
+    "compatibility_patch": "pymp4-construct28",
+    "test_commit": "8e0045511adc212ea0427435a58a6887948bbd8d"
   }
 ]

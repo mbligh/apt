@@ -28,7 +28,14 @@ if [ "$group" = swagger ]; then
     apt-get install -y --no-remove --no-install-recommends python3-aiohttp/trixie-backports \
         python3-fastjsonschema python3-pytest python3-pytest-asyncio python3-pytest-aiohttp
 fi
+if [ "$group" = pymp4 ]; then
+    apt-get install -y --no-install-recommends python3-construct python3-pytest
+    stable_construct=$(dpkg-query -W -f='${Version}' python3-construct)
+fi
 apt-get install -y --no-remove --no-install-recommends /pkgs/*.deb
+if [ "$group" = pymp4 ]; then
+    test "$(dpkg-query -W -f='${Version}' python3-construct)" = "$stable_construct"
+fi
 if [ "$group" = protobuf ]; then
     test "$(dpkg-query -W -f='${Version}' protobuf-compiler)" = "$compiler"
 fi
@@ -74,6 +81,19 @@ elif group == "swagger":
     from aiohttp_swagger3 import SwaggerDocs
     assert callable(SwaggerDocs)
     assert isinstance(web.Application(), web.Application)
+elif group == "pymp4":
+    import construct
+    import construct28
+    from pymp4.parser import Box
+    from importlib.metadata import version
+    assert version("construct28") == "2.8.8"
+    assert version("pymp4") == "1.4.0"
+    assert construct.__version__.startswith("2.10.")
+    box = Box.build(dict(type=b"ftyp", major_brand="iso5",
+                         minor_version=1, compatible_brands=["iso5", "avc1"]))
+    parsed = Box.parse(box)
+    assert parsed.major_brand == "iso5"
+    assert Box.build(parsed) == box
 elif group == "subtitle":
     import subtitle_filter
     assert subtitle_filter.__file__.startswith("/usr/lib/python3/dist-packages/")
@@ -91,6 +111,28 @@ if [ "$group" = swagger ]; then
     cd "$tmp"
     python3 -c 'import aiohttp_swagger3; assert aiohttp_swagger3.__file__.startswith("/usr/lib/python3/dist-packages/")'
     python3 -m pytest -q tests
+fi
+if [ "$group" = pymp4 ]; then
+    test -d /pymp4-tests
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+    cp -a /pymp4-tests "$tmp/tests"
+    # Tests must use the same renamed Construct namespace as the installed lib.
+    python3 - "$tmp/tests" <<'PY'
+from pathlib import Path
+import io, sys, tokenize
+for path in Path(sys.argv[1]).rglob("*.py"):
+    tokens = list(tokenize.tokenize(io.BytesIO(path.read_bytes()).readline))
+    path.write_bytes(tokenize.untokenize([
+        t._replace(string="construct28")
+        if t.type == tokenize.NAME and t.string == "construct" else t
+        for t in tokens
+    ]))
+PY
+    cd "$tmp"
+    python3 -c 'import pymp4; assert pymp4.__file__.startswith("/usr/lib/python3/dist-packages/")'
+    python3 -m pytest -q tests
+    mp4dump --help
 fi
 apt-get check
 test -z "$(dpkg --audit)"
