@@ -1,0 +1,151 @@
+#!/bin/sh
+# Build the Wasmtime C API and install its Python ctypes bindings as a Debian package.
+set -eu
+umask 022
+test "$(id -u)" != 0
+test "$(dpkg --print-architecture)" = amd64
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$root/version"
+out=$(realpath -m "$1")
+mkdir -p "$out"
+version="$PYTHON_VERSION-$REVISION~bpo13+mbligh1"
+binary=python3-wasmtime
+available=$(apt-cache madison "$binary")
+if printf '%s\n' "$available" | awk -F'|' '/apt.mbligh.org/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2}' | grep -Fx "$version"; then
+    echo "Already published: $binary $version"
+    exit 0
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+fetch() {
+    git init -q "$1"
+    git -C "$1" fetch --depth=1 "$2" "$3"
+    git -C "$1" checkout --detach FETCH_HEAD
+    test "$(git -C "$1" rev-parse HEAD)" = "$3"
+}
+fetch "$tmp/native" https://github.com/bytecodealliance/wasmtime.git "$NATIVE_COMMIT"
+fetch "$tmp/python" https://github.com/bytecodealliance/wasmtime-py.git "$PYTHON_COMMIT"
+test "$(cat "$tmp/python/VERSION")" = "$PYTHON_VERSION"
+export SOURCE_DATE_EPOCH=$(git -C "$tmp/native" show -s --format=%ct HEAD)
+python3 - "$tmp/native/Cargo.toml" "$NATIVE_VERSION" <<'PY'
+import sys, tomllib
+from pathlib import Path
+p = tomllib.loads(Path(sys.argv[1]).read_text())
+assert p["workspace"]["package"]["version"] == sys.argv[2]
+print("Native Rust MSRV:", p["workspace"]["package"]["rust-version"])
+PY
+export CARGO_HOME="$tmp/cargo"
+export CARGO_TARGET_DIR="$tmp/target"
+export CARGO_BUILD_JOBS=2
+export CARGO_PROFILE_RELEASE_DEBUG=0
+export CARGO_PROFILE_RELEASE_LTO=false
+export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+# Use the standard C API feature set, including WASI and component support.
+# Keep the upstream lockfile; crates are fetched and archived during CI only.
+cd "$tmp/native"
+mkdir -p "$CARGO_HOME"
+rustc --version
+cargo --version
+sha256sum Cargo.lock > "$tmp/lock.sha256"
+cargo vendor --locked "$tmp/vendor" > "$CARGO_HOME/config.toml"
+export CARGO_NET_OFFLINE=true
+cargo build --locked --offline --release -p wasmtime-c-api
+sha256sum -c "$tmp/lock.sha256"
+lib="$CARGO_TARGET_DIR/release/libwasmtime.so"
+test -s "$lib"
+strip --strip-unneeded "$lib"
+readelf -h "$lib"
+readelf -d "$lib"
+# Bindings deliberately keep their native library private; other Wasmtime
+# installs are not overwritten and a mismatched system C ABI cannot be used.
+pkg="$tmp/pkg"
+pythonpath="$pkg/usr/lib/python3/dist-packages"
+doc="$pkg/usr/share/doc/$binary"
+mkdir -p "$pythonpath" "$doc" "$pkg/DEBIAN"
+cp -a "$tmp/python/wasmtime" "$pythonpath/"
+install -D -m 644 "$lib" "$pythonpath/wasmtime/linux-x86_64/_libwasmtime.so"
+# Preserve upstream metadata without invoking its prebuilt-binary downloader.
+python3 - "$tmp/python/pyproject.toml" "$pythonpath" "$PYTHON_VERSION" <<'PY'
+import sys, tomllib
+from pathlib import Path
+project = tomllib.loads(Path(sys.argv[1]).read_text())["project"]
+assert project["name"] == "wasmtime" and project["dependencies"] == []
+assert project["license"] == "Apache-2.0 WITH LLVM-exception"
+dist = Path(sys.argv[2]) / ("wasmtime-" + sys.argv[3] + ".dist-info")
+dist.mkdir()
+(dist / "METADATA").write_text(
+    "Metadata-Version: 2.4\nName: wasmtime\nVersion: " + sys.argv[3] +
+    "\nSummary: " + project["description"] +
+    "\nRequires-Python: " + project["requires-python"] +
+    "\nLicense-Expression: " + project["license"] + "\n\n"
+)
+(dist / "INSTALLER").write_text("mbligh-apt\n")
+(dist / "top_level.txt").write_text("wasmtime\n")
+PY
+cp "$tmp/python/LICENSE" "$doc/LICENSE.python"
+cp "$tmp/native/LICENSE" "$doc/LICENSE.native"
+cp "$root/version" "$doc/upstream-versions"
+# Retain full crate licence notices and manifests in the binary package.
+python3 - "$tmp/vendor" "$doc/rust-licenses" <<'PY'
+from pathlib import Path
+import shutil, sys
+vendor, out = map(Path, sys.argv[1:])
+for crate in sorted(vendor.iterdir()):
+    if not crate.is_dir():
+        continue
+    dest = out / crate.name
+    dest.mkdir(parents=True)
+    for f in crate.iterdir():
+        if f.is_file() and f.name.upper().startswith(("LICENSE", "COPYING", "NOTICE", "COPYRIGHT")):
+            shutil.copy2(f, dest / f.name)
+    shutil.copy2(crate / "Cargo.toml", dest / "Cargo.toml")
+PY
+# Derive system-library dependencies from the real ELF binary, not a guessed list.
+cd "$tmp"
+mkdir -p debian
+cat > debian/control <<'CONTROL'
+Source: python3-wasmtime
+Section: python
+Priority: optional
+Maintainer: mbligh <apt@mbligh.org>
+
+Package: python3-wasmtime
+Architecture: amd64
+Description: Python bindings for Wasmtime
+CONTROL
+shlibs=$(dpkg-shlibdeps -O -e"$pythonpath/wasmtime/linux-x86_64/_libwasmtime.so" | sed -n 's/^shlibs:Depends=//p')
+test -n "$shlibs"
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: $binary
+Version: $version
+Architecture: amd64
+Section: python
+Priority: optional
+Maintainer: mbligh <apt@mbligh.org>
+Depends: python3 (>= 3.13), python3 (<< 3.14), $shlibs
+Description: Python WebAssembly runtime powered by Wasmtime
+ Native C API built from locked Rust source with private ctypes bindings.
+CONTROL
+cat > "$pkg/DEBIAN/postinst" <<'SCRIPT'
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then py3compile -p python3-wasmtime; fi
+SCRIPT
+cat > "$pkg/DEBIAN/prerm" <<'SCRIPT'
+#!/bin/sh
+set -eu
+py3clean -p python3-wasmtime
+SCRIPT
+chmod 755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/prerm"
+find "$pkg" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+dpkg-deb --build --root-owner-group "$pkg" "$out/$binary"_"$version"_amd64.deb
+# Archive the precise source and build inputs; no generated target directory.
+mkdir -p "$out/source"
+git -C "$tmp/native" archive --format=tar.gz --prefix=wasmtime-native/ HEAD > "$out/source/wasmtime-native-$NATIVE_VERSION.tar.gz"
+git -C "$tmp/python" archive --format=tar.gz --prefix=wasmtime-python/ HEAD > "$out/source/wasmtime-python-$PYTHON_VERSION.tar.gz"
+cp "$tmp/native/Cargo.lock" "$out/source/Cargo.lock"
+cp "$CARGO_HOME/config.toml" "$out/source/cargo-vendor.toml"
+tar -C "$tmp" -czf "$out/source/wasmtime-rust-vendor.tar.gz" vendor
+cp "$root/version" "$root/build" "$out/source/"
+cp -a "$tmp/python/tests" "$out/tests"
+cp "$tmp/python/pytest.ini" "$out/tests/"

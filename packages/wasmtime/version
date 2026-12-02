@@ -1,0 +1,6 @@
+# Immutable upstream revisions; bump REVISION when changing packaging or runtime.
+PYTHON_VERSION=48.0.0
+PYTHON_COMMIT=2ed8d1004d954c86cd722f065eacf595de2a0aa4
+NATIVE_VERSION=48.0.10
+NATIVE_COMMIT=0a4c15b6890cc1aaa28d97e1a560b2dbd21dbd6d
+REVISION=1

@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+apt-get -o APT::Update::Error-Mode=any update
+apt-get install -y --no-remove --no-install-recommends /pkgs/*.deb python3-pytest
+# Test the installed copy, not a source checkout. Execute the Python runtime
+# tests including component model and WASI; omit only the optional mypy plugin.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cp -a /pkgs/tests "$tmp/tests"
+cp "$tmp/tests/pytest.ini" "$tmp/pytest.ini"
+cd "$tmp"
+# Upstream WASI tests preopen a relative directory called wasmtime.
+mkdir wasmtime
+python3 - <<'PY'
+from importlib.metadata import version
+import wasmtime
+from wasmtime import Engine, Store, Module, Instance, Trap, Config
+assert version("wasmtime") == "48.0.0"
+assert wasmtime.__file__.startswith("/usr/lib/python3/dist-packages/")
+engine = Engine()
+store = Store(engine)
+module = Module(engine, '(module (func (export "answer") (result i32) i32.const 42))')
+assert Instance(store, module, []).exports(store)["answer"](store) == 42
+config = Config()
+config.consume_fuel = True
+engine = Engine(config)
+store = Store(engine)
+store.set_fuel(1000)
+module = Module(engine, '(module (func (export "spin") (loop br 0)))')
+try:
+    Instance(store, module, []).exports(store)["spin"](store)
+except Trap:
+    assert store.get_fuel() == 0
+else:
+    raise AssertionError("fuel limit did not stop the guest")
+PY
+python3 -m pytest -o addopts= --doctest-modules -q tests
+apt-get check
+test -z "$(dpkg --audit)"
+test ! -e /usr/bin/pip3
+test ! -e /usr/bin/cargo
+test ! -e /usr/bin/rustc
+apt-get remove -y python3-wasmtime
+test ! -e /usr/lib/python3/dist-packages/wasmtime/linux-x86_64/_libwasmtime.so
