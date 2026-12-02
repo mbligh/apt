@@ -19,7 +19,7 @@ case "$module" in
                 python3-uharfbuzz/trixie-backports python3-skia-pathops/trixie-backports
         fi
         ;;
-    scrapy) apt-get install -y --no-install-recommends "$binary" python3-backports.zstd/trixie-backports ;;
+    scrapy) apt-get install -y --no-install-recommends "$binary" ;;
     brotli) apt-get install -y --no-install-recommends python3-brotli libbrotli1 libbrotli-dev brotli curl ;;
     urllib3) apt-get install -y --no-install-recommends "$binary" python3-requests ;;
     *) apt-get install -y --no-install-recommends "$binary" ;;
@@ -28,6 +28,7 @@ esac
 set -- /pkgs/*.deb
 case "$module" in
     fontTools) set -- "$@" unicode-data/trixie-backports ;;
+    scrapy) set -- "$@" python3-backports.zstd/trixie-backports python3-brotli/trixie-backports libbrotli1/trixie-backports python3-aiohttp/trixie-backports ;;
     cryptography) set -- "$@" python3-cffi/trixie-backports python3-cffi-backend/trixie-backports ;;
 esac
 apt-get install -y --no-remove --no-install-recommends "$@"
@@ -101,6 +102,21 @@ elif name == "scrapy":
     response = module.http.HtmlResponse(
         url="https://example.com/", body=b"<title>ok</title>", encoding="utf-8")
     assert response.css("title::text").get() == "ok"
+    import brotli
+    from backports import zstd
+    from scrapy.utils._compression import (
+        _unbrotli, _unzstd, _DecompressionMaxSizeExceeded,
+    )
+    payload = b"bounded decompression smoke test" * 10000
+    for compress, decompress in ((brotli.compress, _unbrotli), (zstd.compress, _unzstd)):
+        compressed = compress(payload)
+        assert decompress(compressed, max_size=len(payload)) == payload
+        try:
+            decompress(compressed, max_size=1024)
+        except _DecompressionMaxSizeExceeded:
+            pass
+        else:
+            raise AssertionError("decompression limit not enforced")
 elif name == "brotli":
     payload = b"Debian Brotli round trip" * 100
     assert module.decompress(module.compress(payload)) == payload

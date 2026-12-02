@@ -22,7 +22,7 @@ Last updated: 2026-12-02. This is the current handover and plan; older entries i
 
 ## Verified state
 
-Latest completed [backport run 46928535908](https://github.com/mbligh/apt/actions/runs/46928535908): 26/27 package jobs successful, 1 failed; plan and publish successful. Successful jobs include previously published versions skipped by design. Latest successful [R2 publication](https://github.com/mbligh/apt/actions/runs/46929960107). FontTools 4.65.0 revision 3 and Cryptography 46.0.7 revision 5 passed build and upgrade smoke checks and were published.
+Latest completed [backport run 46954607070](https://github.com/mbligh/apt/actions/runs/46954607070): 26/27 package jobs successful, 1 failed; plan and publish successful. Successful jobs include previously published versions skipped by design. Latest successful [R2 publication](https://github.com/mbligh/apt/actions/runs/46929960107). FontTools 4.65.0 revision 3 and Cryptography 46.0.7 revision 5 passed build and upgrade smoke checks and were published.
 
 Requests, urllib3, CFFI and matching native backend, HarfBuzz, uharfbuzz, Skia, PathOps, SPIR-V tools and headers, Cython, Unicode data, backports.zstd, Cryptography test vectors, Brotli, ufoLib2, Protobuf, rlaphoenix.m3u8, appdirs, filelock, PyJWT, jsonpath-ng, rich-click, isodate, aiohttp, MARISA Trie, langcodes/language-data, sphinx-scrapy, Trove classifiers and Swagger compatibility work have succeeded. CFFI: 1,971 tests passed. urllib3: fixed dotted localhost IPv4/IPv6 resolution, no additional exclusions.
 
@@ -30,7 +30,7 @@ Requests, urllib3, CFFI and matching native backend, HarfBuzz, uharfbuzz, Skia, 
 
 | Package | Observed failure | Change (not verified yet) |
 | --- | --- | --- |
-| Scrapy 2.19.0 | 5,485 passed, 254 skipped, 20 deselected, 27 xfailed in revision 5; separate HTML docs failed due to missing sphinxcontrib.youtube. Revision 6 failed before testing because a regex did not recognize the Debian rules recipe format. | Rename the existing Sphinx override target and append a no-op override, rather than matching the recipe body. Omit the unpublished HTML documentation package only; retain all previously selected tests; revision 7. |
+| Scrapy 2.19.0 | Revision 7 built the runtime deb, 5,485 passed, 254 skipped, 20 deselected, 27 xfailed. Clean upgrade failed to import brotli or brotlicffi; stable aiohttp 3.11.16 was also selected despite upstream requiring >=3.13.3. | Restore upstream CPython versioned dependencies for Brotli >=1.2.0, backports.zstd >=1.3.0 and aiohttp >=3.13.3. Test with backported aiohttp and explicitly opt into the required signed backports for the clean upgrade. Exercise both compression codecs and decompression limits. Revision 8. |
 
 Scrapy previously stalled twice at 57% for almost six hours. Temporary exclusions explicitly requested: tests/test_commands.py and tests/test_feedexport_storages.py. Exact hanging function remains unknown. Keep verbose output, 60-second stack dumps and 30-minute total build timeout; narrow or restore these exclusions after diagnosis. The CSS documentation patch changes only representation; the TLS patch changes behavior only under Python -E/-I. Both previously failing tests now pass. See https://docs.openssl.org/3.5/man7/openssl-env/.
 
