@@ -47,6 +47,12 @@ if name == "backports_zstd":
 elif name == "cryptography_vectors":
     assert Path(module.__file__).is_file()
     assert any(Path(module.__file__).parent.rglob("*.rsp"))
+elif name == "cffi":
+    import _cffi_backend
+    assert module.__version__ == _cffi_backend.__version__
+    ffi = module.FFI()
+    value = ffi.new("int *", 42)
+    assert value[0] == 42
 elif name == "cryptography":
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ed25519
@@ -154,6 +160,9 @@ if [ "$module" = Cython ]; then
     printf 'def answer():\n    return 42\n' > "$tmp/test.pyx"
     cython3 "$tmp/test.pyx"
     test -s "$tmp/test.c"
+fi
+if [ "$module" = cffi ]; then
+    test "$(dpkg-query -W -f='${Version}' python3-cffi-backend)" = "$expected"
 fi
 if [ "$module" = brotli ]; then
     for package in python3-brotli libbrotli1 libbrotli-dev brotli; do

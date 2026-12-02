@@ -1,0 +1,158 @@
+#!/bin/sh
+# Build official Debian source using upstream locked Rust crates on stable.
+set -eu
+umask 022
+test "$(id -u)" != 0
+binary=$1
+source=$2
+source_version=$3
+version=$4
+out=$5
+mkdir -p "$out"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cd "$tmp"
+apt-get source --download-only "$source=$source_version"
+set -- ./*.dsc
+test "$#" = 1
+test -f "$1"
+dpkg-source --skip-patches -x "$1" source
+cd source
+test "$(dpkg-parsechangelog -SVersion)" = "$source_version"
+epoch=$(dpkg-parsechangelog -STimestamp)
+date=$(date -u -d "@$epoch" -R)
+{
+    printf '%s (%s) trixie-backports; urgency=medium\n\n' "$source" "$version"
+    printf '  * Rebuild for Debian 13 using stable build dependencies.\n\n'
+    printf ' -- mbligh APT <apt@mbligh.org>  %s\n\n' "$date"
+    cat debian/changelog
+} > debian/changelog.new
+mv debian/changelog.new debian/changelog
+export SOURCE_DATE_EPOCH="$epoch"
+test "$source" = python-cryptography
+test "$binary" = python3-cryptography
+test -s Cargo.lock
+# Keep Debian's CFFI metadata adjustment and documentation patch. The two
+# Rust dependency adaptation patches are not needed with the upstream lock.
+# Stop for review if future Debian source releases introduce other patches.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("debian/patches/series")
+allowed = {"drop-cffi-dep.patch", "Use-local-python3-doc-inventory.patch"}
+omit = {"downgrade-deps.patch", "0004-Adapt-the-upstream-changes-for-pyo3-0.27-PR-13708.patch"}
+lines = p.read_text().splitlines()
+for line in lines:
+    fields = line.partition("#")[0].split()
+    if fields and fields[0] not in allowed | omit:
+        raise SystemExit(f"Review new Debian patch: {fields[0]}")
+p.write_text("\n".join(line for line in lines
+    if line.partition("#")[0].split()[:1] not in [[name] for name in omit]) + "\n")
+PY
+dpkg-source --before-build .
+# Cargo downloads only during CI, never on the installed system. Both
+# maturin and the library use the lockfiles distributed by upstream.
+export CARGO_HOME="$tmp/cargo"
+export OPENSSL_NO_VENDOR=1 OPENSSL_STATIC=0
+export PYO3_PYTHON=/usr/bin/python3
+cargo --version
+rustc --version
+cargo install --locked --version '=1.9.4' --root "$tmp/maturin" maturin
+mkdir -p "$CARGO_HOME"
+cargo vendor --locked "$tmp/vendor" > "$CARGO_HOME/config.toml"
+export CARGO_NET_OFFLINE=true
+sha256sum Cargo.lock > "$tmp/lock.sha256"
+"$tmp/maturin/bin/maturin" build --release --locked --offline \
+    --compatibility linux --interpreter /usr/bin/python3 --out "$tmp/wheels"
+sha256sum -c "$tmp/lock.sha256"
+set -- "$tmp"/wheels/*.whl
+test "$#" = 1
+test -f "$1"
+export WHEEL_ROOT="$tmp/wheel"
+mkdir "$WHEEL_ROOT"
+python3 -m zipfile -e "$1" "$WHEEL_ROOT"
+test -d "$WHEEL_ROOT/cryptography"
+# Do not silently install a wheel requiring a separate .data layout.
+test -z "$(find "$WHEEL_ROOT" -maxdepth 1 -name '*.data' -print)"
+set -- "$WHEEL_ROOT"/cryptography/hazmat/bindings/_rust*.so
+test "$#" = 1
+readelf -d "$1" | grep -E 'NEEDED.*libcrypto\.so\.3'
+readelf -d "$1" | grep -E 'NEEDED.*libssl\.so\.3'
+# Full upstream Python test suite, using the built wheel and Debian vectors.
+PYTHONPATH="$WHEEL_ROOT" python3 -m pytest tests
+# Retain Debian package metadata and dh dependency generation, but replace
+# the Debian system-crate build machinery with the already tested wheel.
+python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("debian/control")
+s = p.read_text()
+s = re.sub(r"^[ \t]+librust-[^\n]*\n", "", s, flags=re.M)
+s = re.sub(r"^[ \t]+python3-maturin[^\n]*\n", "", s, flags=re.M)
+s = re.sub(r"^Build-Depends-Indep:[^\n]*(?:\n[ \t]+[^\n]*)*\n", "", s, flags=re.M)
+s = s.replace("Depends: python3-bcrypt,", "Depends: python3-cffi-backend (>= 2.0.0), python3-bcrypt,", 1)
+assert "python3-cffi-backend (>= 2.0.0)" in s
+# The CLI is installed in a temporary build path, not a Debian build dependency.
+p.write_text(s)
+PY
+cat > debian/rules <<'RULES'
+#!/usr/bin/make -f
+%:
+	dh $@
+override_dh_auto_clean:
+	:
+override_dh_auto_configure:
+	:
+override_dh_auto_build:
+	:
+override_dh_auto_test:
+	:
+override_dh_auto_install:
+	install -d debian/python3-cryptography/usr/lib/python3/dist-packages
+	cp -a "$(WHEEL_ROOT)/." debian/python3-cryptography/usr/lib/python3/dist-packages/
+	install -d debian/python3-cryptography/usr/share/doc/python3-cryptography/rust-licenses
+	cp -a "$(WHEEL_ROOT)/../rust-licenses/." debian/python3-cryptography/usr/share/doc/python3-cryptography/rust-licenses/
+override_dh_python3:
+	dh_python3 --depends=cffi
+override_dh_dwz:
+	dh_dwz --no-dwz-multifile
+RULES
+chmod 755 debian/rules
+# Include crate license notices in the binary and archive full vendored source.
+mkdir "$tmp/rust-licenses"
+python3 - "$tmp/vendor" "$tmp/rust-licenses" <<'PY'
+from pathlib import Path
+import shutil, sys
+vendor, out = map(Path, sys.argv[1:])
+for crate in sorted(vendor.iterdir()):
+    if not crate.is_dir():
+        continue
+    dest = out / crate.name
+    dest.mkdir()
+    for f in crate.iterdir():
+        if f.is_file() and f.name.upper().startswith(("LICENSE", "COPYING", "NOTICE", "COPYRIGHT")):
+            shutil.copy2(f, dest / f.name)
+    shutil.copy2(crate / "Cargo.toml", dest / "Cargo.toml")
+PY
+dpkg-buildpackage -us -uc -B
+mkdir -p "$out/source"
+cp ../*.dsc ../*.tar.* "$out/source/"
+cp debian/changelog "$out/source/changelog.backport"
+cp debian/control "$out/source/control.backport"
+cp debian/rules "$out/source/rules.backport"
+cp debian/patches/series "$out/source/series.backport"
+cp Cargo.lock "$out/source/Cargo.lock"
+cp "$CARGO_HOME/config.toml" "$out/source/cargo-vendor.toml"
+tar -C "$tmp" -czf "$out/source/cryptography-rust-vendor.tar.gz" vendor
+cd ..
+found=0
+for deb in ./*.deb; do
+    [ "$(dpkg-deb -f "$deb" Package)" = "$binary" ] || continue
+    test "$(dpkg-deb -f "$deb" Version)" = "$version"
+    arch=$(dpkg-deb -f "$deb" Architecture)
+    test "$arch" = amd64
+    dpkg-deb -f "$deb" Depends | grep -E 'libssl3t64'
+    dpkg-deb -f "$deb" Depends | grep -E 'python3-cffi-backend'
+    install -m 644 "$deb" "$out/${binary}_${version}_${arch}.deb"
+    found=$((found + 1))
+done
+test "$found" = 1

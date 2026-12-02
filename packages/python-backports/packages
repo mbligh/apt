@@ -36,7 +36,9 @@ spirv-tools-dev spirv-tools 2026.3 - spirv_native 1
 
 # TwinVine requires cryptography >=45,<47; use the final 46.x Debian source.
 python3-cryptography-vectors python-cryptography-vectors 46.0.7 47 cryptography_vectors 1
-python3-cryptography python-cryptography 46.0.7 47 cryptography 1
+python3-cryptography python-cryptography 46.0.7 47 cryptography 2
+# CFFI must match its native backend; build both from one Debian source.
+python3-cffi python-cffi 2.0.0 3 cffi 1
 
 # Python 3.13 needs the Zstandard compatibility module removed from forky.
 python3-backports.zstd python-backports.zstd 1.5.0 - backports_zstd 1
