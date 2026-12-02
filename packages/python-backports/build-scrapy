@@ -97,10 +97,13 @@ assert len(doc) == 1, "Review Scrapy documentation package stanza"
 p.write_text("\n\n".join(s for s in stanzas if s != doc[0]) + "\n")
 p = Path("debian/rules")
 s = p.read_text()
-s, n = re.subn(r"(?m)^override_dh_sphinxdoc:[^\n]*\n(?:\t[^\n]*\n)+",
-               "override_dh_sphinxdoc:\n\t:\n", s)
-assert n == 1, "Review Scrapy documentation build target"
-p.write_text(s)
+# Disable the Sphinx override by renaming its target, leaving its
+# entire recipe and prerequisites intact but unreachable from debhelper.
+# This works even with blank lines, comments or multi-line recipes.
+s, n = re.subn(r"(?m)^([ \t]*)override_dh_sphinxdoc(?=[ \t]*:)",
+               r"\1unused_backport_dh_sphinxdoc", s)
+assert n == 1, "Review Scrapy documentation build target:\n" + s
+p.write_text(s.rstrip() + "\n\noverride_dh_sphinxdoc:\n\t:\n")
 PY
 # Previous parallel pytest run stalled without identifying the active test.
 # Temporarily exclude the two files implicated in repeated CI hangs.
