@@ -6,7 +6,7 @@ expected=$3
 apt-get -o APT::Update::Error-Mode=any update
 # Some prerequisites do not exist in stable; exercise fresh installation.
 case "$module" in
-    pathops|appdirs|marisa_trie|sphinx_scrapy|backports_zstd) ;;
+    pathops|appdirs|marisa_trie|sphinx_scrapy|backports_zstd|ftfy) ;;
     uharfbuzz|fontTools)
         # APT priority 100 deliberately prefers stable on ordinary installs.
         # Explicitly opt into the matching native runtime for these tests.
@@ -80,6 +80,14 @@ elif name == "cryptography":
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
     public.verify(signature, b"test")
     print("System crypto backend:", backend.openssl_version_text())
+elif name == "lxml":
+    from lxml import etree
+    root = etree.fromstring(b'<root xmlns="urn:example"><item>test</item></root>')
+    assert root.xpath("string(/n:root/n:item)", namespaces={"n": "urn:example"}) == "test"
+    assert etree.fromstring(etree.tostring(root)).tag == "{urn:example}root"
+    assert etree.LXML_VERSION[0] >= 6
+elif name == "ftfy":
+    assert module.fix_text("Fran\u00c3\u00a7ais") == "Fran\u00e7ais"
 elif name == "trove_classifiers":
     assert "Programming Language :: Python :: 3.15" in module.classifiers
 elif name == "sphinx_scrapy":

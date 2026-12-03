@@ -153,7 +153,7 @@ jobs:
                     libssl-dev libzstd-dev pkg-config python3-bcrypt python3-certifi python3-pretend \
                     python3-pytest python3-pytest-benchmark python3-pytest-xdist python3-pytest-cov \
                     binutils patch ;; \
-                python-marisa-trie) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
+                python-marisa-trie|lxml) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
                 uharfbuzz) apt-get install -y --no-remove --no-install-recommends cython3/trixie-backports \
                     libharfbuzz-dev/trixie-backports libharfbuzz0b/trixie-backports \
                     libharfbuzz-cairo0/trixie-backports libharfbuzz-gobject0/trixie-backports \
