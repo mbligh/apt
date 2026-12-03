@@ -30,6 +30,9 @@ DEFERRED = {"mypy", "bandit"}
 
 EXTRAS = {
     ("requests", "socks"): ("python3-socks",),
+    # The standalone package already declares aiohttp with its upstream
+    # version constraints; this records the extra in the dependency audit.
+    ("pywidevine", "serve"): ("python3-aiohttp",),
 }
 
 
