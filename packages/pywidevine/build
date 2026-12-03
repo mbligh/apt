@@ -1,0 +1,143 @@
+#!/bin/sh
+# Package the standalone Python library with Debian-managed dependencies.
+set -eu
+umask 022
+test "$(id -u)" != 0
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$root/version"
+out=$(realpath -m "$1")
+mkdir -p "$out"
+short=$(printf '%s' "$SOURCE_COMMIT" | cut -c1-12)
+version="$VERSION-$REVISION~bpo13+mbligh1"
+binary=python3-pywidevine
+published() {
+    apt-cache madison "$1" | awk -F'|' '/apt.mbligh.org/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2}' | grep -Fx "$version"
+}
+if published "$binary" && published "$binary-source"; then
+    echo "Already published: $binary and corresponding source $version"
+    exit 0
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+git init -q "$tmp/upstream"
+git -C "$tmp/upstream" fetch --depth=1 https://github.com/devine-dl/pywidevine.git "$SOURCE_COMMIT"
+git -C "$tmp/upstream" checkout --detach FETCH_HEAD
+test "$(git -C "$tmp/upstream" rev-parse HEAD)" = "$SOURCE_COMMIT"
+export SOURCE_DATE_EPOCH=$(git -C "$tmp/upstream" show -s --format=%ct HEAD)
+export PYTHONHASHSEED=0
+cd "$tmp/upstream"
+test -f LICENSE
+python3 - "$VERSION" <<'PY'
+import sys, tomllib
+from pathlib import Path
+p = tomllib.loads(Path("pyproject.toml").read_text())
+assert p["tool"]["poetry"]["name"] == "pywidevine"
+assert p["tool"]["poetry"]["version"] == sys.argv[1]
+assert p["tool"]["poetry"]["license"] == "GPL-3.0-only"
+assert p["build-system"]["build-backend"] == "poetry.core.masonry.api"
+PY
+# Local build only; never invoke an isolated build environment or pip.
+python3 -m build --wheel --no-isolation --outdir "$tmp/wheels"
+set -- "$tmp"/wheels/*-none-any.whl
+test "$#" = 1
+test -f "$1"
+pkg="$tmp/pkg"
+doc="$pkg/usr/share/doc/$binary"
+mkdir -p "$doc" "$pkg/DEBIAN"
+# Translate the actual wheel's Requires-Dist using the existing reviewed
+# version-range converter. No runtime Python packages are bundled.
+python3 - "$1" "$pkg" "$VERSION" "$version" "$root/../python-libraries/build" <<'PY'
+import email, runpy, sys, zipfile
+from pathlib import Path, PurePosixPath
+from installer import install
+from installer.destinations import SchemeDictionaryDestination
+from installer.sources import WheelFile
+from packaging.specifiers import SpecifierSet
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+
+wheel, pkg, upstream, debversion, helper = sys.argv[1:]
+pkg = Path(pkg)
+relationships = runpy.run_path(helper)["relationships"]
+with zipfile.ZipFile(wheel) as z:
+    for item in z.infolist():
+        p = PurePosixPath(item.filename)
+        assert not p.is_absolute() and ".." not in p.parts and "\\" not in item.filename
+        assert p.suffix not in (".pth", ".so", ".dll", ".dylib", ".pyc")
+        assert (item.external_attr >> 16) & 0o170000 != 0o120000
+    metas = [p for p in z.namelist() if p.endswith(".dist-info/METADATA")]
+    assert len(metas) == 1
+    meta = email.message_from_bytes(z.read(metas[0]))
+    assert meta["Name"] == "pywidevine" and meta["Version"] == upstream
+    assert SpecifierSet(meta["Requires-Python"]).contains("3.13.5")
+    requirements = meta.get_all("Requires-Dist", [])
+    depends = ["python3 (>= 3.13)", "python3 (<< 3.14)"]
+    for raw in requirements:
+        req = Requirement(raw)
+        if req.marker and not req.marker.evaluate({"extra": "serve"}):
+            continue
+        # Debian's existing pycryptodome provides Cryptodome, not Crypto.
+        active = str(req).split(";", 1)[0].strip()
+        deps = relationships(active)
+        if canonicalize_name(req.name) == "pycryptodome":
+            deps = [x.replace("python3-pycryptodome", "python3-pycryptodome-crypto") for x in deps]
+        depends.extend(deps)
+scheme = {
+    "purelib": "/usr/lib/python3/dist-packages",
+    "platlib": "/usr/lib/python3/dist-packages",
+    "scripts": "/usr/bin",
+    "headers": "/usr/share/doc/python3-pywidevine/headers",
+    "data": "/usr/share/doc/python3-pywidevine/data",
+}
+with WheelFile.open(wheel) as source:
+    install(source, SchemeDictionaryDestination(
+        scheme_dict=scheme, interpreter="/usr/bin/python3",
+        script_kind="posix", destdir=pkg), {"INSTALLER": b"mbligh-apt\n"})
+(pkg / "DEBIAN/control").write_text(
+    f"Package: python3-pywidevine\nVersion: {debversion}\nArchitecture: all\n"
+    "Section: python\nPriority: optional\nMaintainer: mbligh <apt@mbligh.org>\n"
+    "Depends: " + ", ".join(dict.fromkeys(depends)) + "\n"
+    f"Suggests: python3-pywidevine-source (= {debversion})\n"
+    "Description: Python Widevine library for authorized development and testing\n"
+    " Standalone upstream library; no service or daemon is configured.\n"
+    " Corresponding source is available in python3-pywidevine-source.\n")
+(pkg / "usr/share/doc/python3-pywidevine/requires-dist").write_text("\n".join(requirements) + "\n")
+PY
+test -x "$pkg/usr/bin/pywidevine"
+cp LICENSE "$doc/LICENSE"
+cp "$root/version" "$doc/upstream-version"
+cat > "$pkg/DEBIAN/postinst" <<'SCRIPT'
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then py3compile -p python3-pywidevine; fi
+SCRIPT
+cat > "$pkg/DEBIAN/prerm" <<'SCRIPT'
+#!/bin/sh
+set -eu
+py3clean -p python3-pywidevine
+SCRIPT
+chmod 755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/prerm"
+find "$pkg" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+dpkg-deb --build --root-owner-group "$pkg" "$out/$binary"_"$version"_all.deb
+mkdir -p "$out/source"
+git archive --format=tar.gz --prefix=pywidevine/ HEAD > "$out/source/pywidevine-$VERSION-$short.tar.gz"
+cp "$root/version" "$root/build" "$root/smoke" "$out/source/"
+cp "$root/../../.github/workflows/package-pywidevine.yml" "$out/source/"
+cp "$root/../twinvine/apt-sources" "$out/source/"
+cp "$root/../python-libraries/build" "$out/source/python-libraries-build"
+srcpkg="$tmp/srcpkg"
+srcdoc="$srcpkg/usr/share/doc/$binary-source"
+mkdir -p "$srcdoc" "$srcpkg/DEBIAN"
+cp -a "$out/source/." "$srcdoc/"
+cp LICENSE "$srcdoc/LICENSE"
+cat > "$srcpkg/DEBIAN/control" <<CONTROL
+Package: $binary-source
+Version: $version
+Architecture: all
+Section: devel
+Priority: optional
+Maintainer: mbligh <apt@mbligh.org>
+Description: Corresponding source for python3-pywidevine
+ Upstream source and Debian build scripts.
+CONTROL
+dpkg-deb --build --root-owner-group "$srcpkg" "$out/$binary-source"_"$version"_all.deb

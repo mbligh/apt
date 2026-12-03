@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+apt-get -o APT::Update::Error-Mode=any update
+apt-get install -y --no-install-recommends python3-pycryptodome
+stable=$(dpkg-query -W -f='${Version}' python3-pycryptodome)
+apt-get install -y --no-remove --no-install-recommends /pkgs/*.deb
+test "$(dpkg-query -W -f='${Version}' python3-pycryptodome)" = "$stable"
+python3 - <<'PY'
+import Crypto
+import Cryptodome
+import hashlib
+from Crypto.Hash import SHA256
+assert Crypto.__version__ == "3.23.0"
+assert Cryptodome.__file__.startswith("/usr/lib/python3/dist-packages/")
+assert SHA256.new(b"test").digest() == hashlib.sha256(b"test").digest()
+PY
+python3 -m Crypto.SelfTest
+apt-get check
+test -z "$(dpkg --audit)"
+apt-get remove -y python3-pycryptodome-crypto
+python3 -c 'import Cryptodome'

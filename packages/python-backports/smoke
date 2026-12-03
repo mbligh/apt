@@ -88,6 +88,9 @@ elif name == "lxml":
     assert etree.LXML_VERSION[0] >= 6
 elif name == "ftfy":
     assert module.fix_text("Fran\u00c3\u00a7ais") == "Fran\u00e7ais"
+elif name == "yaml":
+    assert module.safe_load(module.safe_dump({"value": [1, 2]})) == {"value": [1, 2]}
+    assert module.__with_libyaml__
 elif name == "trove_classifiers":
     assert "Programming Language :: Python :: 3.15" in module.classifiers
 elif name == "sphinx_scrapy":

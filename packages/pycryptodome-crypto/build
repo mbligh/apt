@@ -1,0 +1,102 @@
+#!/bin/sh
+# Build the general-purpose Crypto namespace without replacing Cryptodome.
+set -eu
+umask 022
+test "$(id -u)" != 0
+test "$(dpkg --print-architecture)" = amd64
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$root/version"
+out=$(realpath -m "$1")
+mkdir -p "$out"
+binary=python3-pycryptodome-crypto
+version="$VERSION-$REVISION~bpo13+mbligh1"
+if apt-cache madison "$binary" | awk -F'|' '/apt.mbligh.org/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2}' | grep -Fx "$version"; then
+    echo "Already published: $binary $version"
+    exit 0
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+git init -q "$tmp/upstream"
+git -C "$tmp/upstream" fetch --depth=1 https://github.com/Legrandin/pycryptodome.git "$SOURCE_COMMIT"
+git -C "$tmp/upstream" checkout --detach FETCH_HEAD
+test "$(git -C "$tmp/upstream" rev-parse HEAD)" = "$SOURCE_COMMIT"
+export SOURCE_DATE_EPOCH=$(git -C "$tmp/upstream" show -s --format=%ct HEAD)
+cd "$tmp/upstream"
+test ! -e .separate_namespace
+python3 -m build --wheel --no-isolation --outdir "$tmp/wheels"
+set -- "$tmp"/wheels/*.whl
+test "$#" = 1
+test -f "$1"
+pkg="$tmp/pkg"
+py="$pkg/usr/lib/python3/dist-packages"
+doc="$pkg/usr/share/doc/$binary"
+mkdir -p "$py" "$doc" "$pkg/DEBIAN"
+python3 - "$1" "$py" "$VERSION" <<'PY'
+from pathlib import PurePosixPath
+import email, sys, zipfile
+wheel, dest, version = sys.argv[1:]
+with zipfile.ZipFile(wheel) as z:
+    for item in z.infolist():
+        p = PurePosixPath(item.filename)
+        assert not p.is_absolute() and ".." not in p.parts and "\\" not in item.filename
+        assert p.parts[0] == "Crypto" or p.parts[0].endswith(".dist-info")
+        assert not p.name.endswith(".pth")
+        assert (item.external_attr >> 16) & 0o170000 != 0o120000
+    metadata = [p for p in z.namelist() if p.endswith(".dist-info/METADATA")]
+    assert len(metadata) == 1
+    m = email.message_from_bytes(z.read(metadata[0]))
+    assert m["Name"] == "pycryptodome" and m["Version"] == version
+    z.extractall(dest)
+PY
+test -d "$py/Crypto"
+test ! -d "$py/Cryptodome"
+cp LICENSE.rst "$doc/copyright"
+cp "$root/version" "$doc/upstream-version"
+cd "$tmp"
+mkdir -p debian
+cat > debian/control <<'CONTROL'
+Source: python3-pycryptodome-crypto
+Section: python
+Priority: optional
+Maintainer: mbligh <apt@mbligh.org>
+
+Package: python3-pycryptodome-crypto
+Architecture: amd64
+Description: Cryptographic Python library (Crypto namespace)
+CONTROL
+# Generate ELF dependencies for all native modules.
+set --
+for lib in $(find "$py/Crypto" -type f -name '*.so'); do
+    set -- "$@" "-e$lib"
+done
+test "$#" -gt 0
+shlibs=$(dpkg-shlibdeps -O "$@" | sed -n 's/^shlibs:Depends=//p')
+test -n "$shlibs"
+cat > "$pkg/DEBIAN/control" <<CONTROL
+Package: $binary
+Version: $version
+Architecture: amd64
+Section: python
+Priority: optional
+Maintainer: mbligh <apt@mbligh.org>
+Depends: python3 (>= 3.13), python3 (<< 3.14), $shlibs
+Conflicts: python3-crypto
+Description: PyCryptodome library in the Crypto namespace
+ Independently installable alongside Debian's Cryptodome namespace.
+CONTROL
+cat > "$pkg/DEBIAN/postinst" <<'SCRIPT'
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then py3compile -p python3-pycryptodome-crypto; fi
+SCRIPT
+cat > "$pkg/DEBIAN/prerm" <<'SCRIPT'
+#!/bin/sh
+set -eu
+py3clean -p python3-pycryptodome-crypto
+SCRIPT
+chmod 755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/prerm"
+find "$pkg" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+dpkg-deb --build --root-owner-group "$pkg" "$out/$binary"_"$version"_amd64.deb
+mkdir -p "$out/source"
+git -C "$tmp/upstream" archive --format=tar.gz --prefix=pycryptodome/ HEAD > "$out/source/pycryptodome-$VERSION.tar.gz"
+cp "$root/version" "$root/build" "$root/smoke" "$out/source/"
