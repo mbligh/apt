@@ -1,0 +1,49 @@
+#!/usr/bin/python3
+"""Offline coexistence smoke checks for independently published libraries."""
+from datetime import timedelta
+from importlib import import_module
+
+modules = [
+    "construct", "construct28", "pymp4", "subby", "lxml.etree", "ftfy",
+    "langcodes", "wasmtime", "rnet", "scrapy", "aiohttp",
+    "aiohttp_swagger3", "backports.zstd", "brotli", "cryptography",
+    "cffi", "_cffi_backend", "fontTools", "uharfbuzz", "pathops",
+    "urllib3", "requests", "google.protobuf",
+]
+for name in modules:
+    mod = import_module(name)
+    assert mod.__file__.startswith("/usr/lib/python3/dist-packages/"), (name, mod.__file__)
+    print("Import OK:", name)
+
+from subby import WebVTTConverter
+from wasmtime import Store, Module, Instance
+from scrapy.http import HtmlResponse
+from cryptography.hazmat.primitives import hashes
+import hashlib
+import construct
+import construct28
+import cffi
+import _cffi_backend
+import brotli
+from backports import zstd
+
+assert construct.__version__.startswith("2.10.")
+assert construct28.__version__ == "2.8.8"
+assert cffi.__version__ == _cffi_backend.__version__
+subtitle = WebVTTConverter().from_string(
+    "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nTest subtitle\n\n"
+)
+assert subtitle[0].content == "Test subtitle"
+assert subtitle[0].end == timedelta(seconds=3)
+store = Store()
+module = Module(store.engine, '(module (func (export "answer") (result i32) i32.const 42))')
+assert Instance(store, module, []).exports(store)["answer"](store) == 42
+response = HtmlResponse(url="https://example.invalid", body=b"<title>ok</title>", encoding="utf-8")
+assert response.css("title::text").get() == "ok"
+data = b"coexistence smoke" * 100
+assert brotli.decompress(brotli.compress(data)) == data
+assert zstd.decompress(zstd.compress(data)) == data
+digest = hashes.Hash(hashes.SHA256())
+digest.update(data)
+assert digest.finalize() == hashlib.sha256(data).digest()
+print("Offline coexistence checks passed")

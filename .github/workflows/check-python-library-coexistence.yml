@@ -1,0 +1,33 @@
+name: Verify published Python library coexistence
+permissions:
+  contents: read
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/python-library-coexistence/**'
+      - '.github/workflows/check-python-library-coexistence.yml'
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install published libraries in clean Debian 13
+        run: |
+          set -euo pipefail
+          docker build -t python-library-coexistence -f - . <<'EOF'
+          FROM debian:trixie
+          COPY packages/twinvine/apt-sources /tmp/apt-sources
+          COPY packages/python-library-coexistence/install /tmp/install
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+              && sh /tmp/apt-sources && sh /tmp/install
+          EOF
+      - name: Test installed libraries offline
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/packages/python-library-coexistence/check:/check:ro" \
+            python-library-coexistence /usr/bin/python3 /check

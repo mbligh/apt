@@ -1,0 +1,31 @@
+#!/bin/sh
+# Test independent published libraries, not an application installation.
+set -eu
+apt-get install -y --no-install-recommends python3-construct python3-requests python3-lxml
+stable_construct=$(dpkg-query -W -f='${Version}' python3-construct)
+apt-get install -y --no-remove --no-install-recommends \
+    python3-subby/trixie-backports python3-pymp4/trixie-backports \
+    python3-construct28/trixie-backports python3-lxml/trixie-backports \
+    python3-ftfy/trixie-backports python3-langcodes/trixie-backports \
+    python3-wasmtime/trixie-backports python3-rnet/trixie-backports \
+    python3-scrapy/trixie-backports python3-aiohttp/trixie-backports \
+    python3-aiohttp-swagger3/trixie-backports \
+    python3-backports.zstd/trixie-backports python3-brotli/trixie-backports \
+    libbrotli1/trixie-backports python3-cryptography/trixie-backports \
+    python3-cffi/trixie-backports python3-cffi-backend/trixie-backports \
+    python3-fonttools/trixie-backports python3-uharfbuzz/trixie-backports \
+    python3-skia-pathops/trixie-backports unicode-data/trixie-backports \
+    libharfbuzz0b/trixie-backports libharfbuzz-subset0/trixie-backports \
+    libharfbuzz-raster0/trixie-backports libharfbuzz-vector0/trixie-backports \
+    libharfbuzz-gpu0/trixie-backports python3-urllib3/trixie-backports \
+    python3-protobuf/trixie-backports
+test "$(dpkg-query -W -f='${Version}' python3-construct)" = "$stable_construct"
+apt-get check
+test -z "$(dpkg --audit)"
+for tool in pip3 uv cargo rustc; do
+    if command -v "$tool" >/dev/null; then
+        echo "Unexpected runtime tool: $tool" >&2
+        exit 1
+    fi
+done
+dpkg-query -W -f='${Package}\t${Version}\n' | sort
