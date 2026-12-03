@@ -1,0 +1,126 @@
+#!/usr/bin/python3
+"""Repackage an unchanged upstream release as a local Debian package.
+
+No publishing, source patching, service setup, or runtime dependency downloads.
+Run as a regular user on Debian 13 with python3-installer, python3-packaging,
+ca-certificates and dpkg installed. The wheel itself is never executed.
+"""
+import argparse
+import email
+import os
+from pathlib import Path, PurePosixPath
+import runpy
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+from installer import install
+from installer.destinations import SchemeDictionaryDestination
+from installer.sources import WheelFile
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
+
+VERSION = "0.8.5"
+REVISION = 1
+PACKAGE = "python3-pyplayready"
+WHEEL = "pyplayready-0.8.5-py3-none-any.whl"
+SHA256 = "f9437e6711d35d68799f086f1b33909177c635d4a036976d464dfebe6008c7ab"
+ROOT = Path(__file__).resolve().parent
+DEB_VERSION = f"{VERSION}-{REVISION}~local1"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, nargs="?", default=Path.home() / "local-debs")
+    args = parser.parse_args()
+    if os.geteuid() == 0:
+        parser.error("Build as a regular user, not root")
+    if sys.version_info[:2] != (3, 13):
+        parser.error("Build on Debian 13 with system Python 3.13")
+    output = args.output.expanduser().resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    target = output / f"{PACKAGE}_{DEB_VERSION}_all.deb"
+    if target.exists():
+        parser.error(f"Already exists: {target}")
+    helper = runpy.run_path(str(ROOT.parent / "python-libraries" / "build"))
+    with tempfile.TemporaryDirectory() as temp:
+        tmp = Path(temp)
+        wheel, epoch = helper["download"](
+            {"name": "pyplayready", "version": VERSION}, WHEEL, SHA256, tmp
+        )
+        pkg = tmp / "pkg"
+        doc = pkg / "usr/share/doc" / PACKAGE
+        control = pkg / "DEBIAN"
+        doc.mkdir(parents=True)
+        control.mkdir()
+        with zipfile.ZipFile(wheel) as archive:
+            for member in archive.infolist():
+                p = PurePosixPath(member.filename)
+                assert not p.is_absolute() and ".." not in p.parts and "\\" not in member.filename
+                assert p.suffix not in (".pth", ".so", ".dll", ".dylib", ".pyc")
+                assert (member.external_attr >> 16) & 0o170000 != 0o120000
+            metadata = [p for p in archive.namelist() if p.endswith(".dist-info/METADATA")]
+            assert len(metadata) == 1
+            meta = email.message_from_bytes(archive.read(metadata[0]))
+            assert canonicalize_name(meta["Name"]) == "pyplayready"
+            assert meta["Version"] == VERSION
+            assert SpecifierSet(meta["Requires-Python"]).contains("3.13.0")
+            requirements = meta.get_all("Requires-Dist", [])
+            depends = ["python3 (>= 3.13)", "python3 (<< 3.14)"]
+            for raw in requirements:
+                req = Requirement(raw)
+                if req.marker and not req.marker.evaluate({"extra": ""}):
+                    continue
+                relationships = helper["relationships"](raw)
+                # Keep the upstream distribution-name distinction between
+                # pycryptodome (Crypto) and pycryptodomex (Cryptodome).
+                if canonicalize_name(req.name) == "pycryptodome":
+                    relationships = [r.replace("python3-pycryptodome", "python3-pycryptodome-crypto")
+                                     for r in relationships]
+                depends.extend(relationships)
+            (doc / "upstream-METADATA").write_bytes(archive.read(metadata[0]))
+        scheme = {
+            "purelib": "/usr/lib/python3/dist-packages",
+            "platlib": "/usr/lib/python3/dist-packages",
+            "scripts": "/usr/bin",
+            "headers": f"/usr/share/doc/{PACKAGE}/headers",
+            "data": f"/usr/share/doc/{PACKAGE}/data",
+        }
+        with WheelFile.open(wheel) as source:
+            install(source, SchemeDictionaryDestination(
+                scheme_dict=scheme, interpreter="/usr/bin/python3",
+                script_kind="posix", destdir=pkg), {"INSTALLER": b"local-deb\n"})
+        (doc / "local-build").write_text(
+            f"Unmodified upstream release {VERSION}\nSHA256: {SHA256}\n"
+            "Local personal-use package; do not publish to a public repository.\n"
+            "Upstream licence: CC BY-NC-ND 4.0; retain upstream notices.\n"
+            "https://creativecommons.org/licenses/by-nc-nd/4.0/\n"
+        )
+        (control / "control").write_text(
+            f"Package: {PACKAGE}\nVersion: {DEB_VERSION}\nArchitecture: all\n"
+            "Section: python\nPriority: optional\nMaintainer: Local build <local@localhost>\n"
+            f"Depends: {', '.join(dict.fromkeys(depends))}\n"
+            "Description: Unmodified upstream Python library (local package)\n"
+            " Repackaged for personal authorized use, with APT-managed dependencies.\n"
+            " No services or integrations are configured by installation.\n"
+        )
+        for name, command in (("postinst", f'if [ "$1" = configure ]; then py3compile -p {PACKAGE}; fi'),
+                              ("prerm", f"py3clean -p {PACKAGE}")):
+            script = control / name
+            script.write_text(f"#!/bin/sh\nset -eu\n{command}\n")
+            script.chmod(0o755)
+        for path in [pkg, *pkg.rglob("*")]:
+            os.utime(path, (epoch, epoch), follow_symlinks=False)
+        staged = tmp / target.name
+        subprocess.run(["dpkg-deb", "--build", "--root-owner-group", str(pkg), str(staged)], check=True)
+        # Copy only the finished package to the user's local output directory.
+        import shutil
+        shutil.copyfile(staged, target)
+        subprocess.run(["dpkg-deb", "-f", str(target), "Depends"], check=True)
+    print(target)
+
+
+if __name__ == "__main__":
+    main()
