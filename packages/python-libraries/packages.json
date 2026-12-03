@@ -120,5 +120,16 @@
     "build_from_source": true,
     "compatibility_patch": "pymp4-construct28",
     "test_commit": "8e0045511adc212ea0427435a58a6887948bbd8d"
+  },
+  {
+    "group": "ecpy",
+    "name": "ecpy",
+    "version": "1.2.5",
+    "module": "ecpy",
+    "wheel": "ECPy-1.2.5-py3-none-any.whl",
+    "sha256": "559c92e42406d9d1a6b2b8fc26e6ad7bc985f33903b72f426a56cb1073a25ce3",
+    "source": "ECPy-1.2.5.tar.gz",
+    "source_sha256": "9635cffb9b6ecf7fd7f72aea1665829ac74a1d272006d0057d45a621aae20228",
+    "revision": 1
   }
 ]

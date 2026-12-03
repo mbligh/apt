@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [language, execjs, caption, swagger, subtitle, protobuf, hls, pymp4]
+        group: [language, execjs, caption, swagger, subtitle, protobuf, hls, pymp4, ecpy]
     steps:
       - uses: actions/checkout@v5
         with:

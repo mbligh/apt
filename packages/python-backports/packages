@@ -52,3 +52,6 @@ python3-yaml pyyaml 6.0.3 7 yaml 1
 
 # PyOpenSSL compatible with the installed Cryptography 46.x backport.
 python3-openssl pyopenssl 25.3.0 26.2 OpenSSL 1
+
+# General-purpose application directory library update.
+python3-platformdirs platformdirs 4.4.0 5 platformdirs 1

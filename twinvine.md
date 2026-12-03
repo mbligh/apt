@@ -51,6 +51,15 @@ Cryptography uses pinned Maturin 1.9.4 built with Cargo and the upstream lockfil
 - The last application dependency audit (47181619929) still reported pyplayready and mediaexport unresolved. Both standalone artifacts now exist, but no application integration changes have been made. Retain fail-closed audit and do not treat the independent library tests as application readiness. Future maintenance: resolve package coexistence failures, revisit Scrapy test exclusions and maintain upstream security updates.
 - CLI preview is not a working application release. Document unsupported features and remaining dependencies before deciding readiness.
 
+## Local package dependency follow-up (2026-12-03)
+
+The local python3-pyplayready 0.8.5-1~local1 package was built by the user, SHA256 1b65fac3a4b7c023d91f1923c2be7473b2d660a98f93635143dd7c67edffa891. On slagg, enabling the signed trixie-backports suite resolved the missing PyCryptodome package. The APT simulation still reports four constraints:
+
+- ECPy >=1.2.5,<2: add independent general-purpose python3-ecpy to the checksum-pinned Python library matrix, retaining Apache-2.0 source/licence and running an import/curve-parameter smoke test. PyPI ECPy 1.2.5 hashes verified from https://pypi.org/project/ECPy/1.2.5/. CI pending.
+- Platformdirs >=4.4,<5: add signed Debian source platformdirs to the existing backport matrix, using upstream Debian tests and Linux directory resolution smoke test. Debian testing has 4.10.0-1 (https://packages.debian.org/source/forky/platformdirs). CI pending.
+- Construct ==2.8.8: existing isolated python3-construct28 package is published and verified; upstream local package still declares python3-construct and uses the original namespace. Do not downgrade or globally alias the stable package. No caller source changes in this commit.
+- Cryptography >=45.0.6,<46: installed backport 46.0.7 is outside upstream range. 46.0.0 removed deprecated CSR and cipher APIs (https://cryptography.io/en/46.0.0/changelog/); package metadata alone does not establish API compatibility. Do not relax the bound or downgrade the shared cryptography/PyOpenSSL stack without upstream compatibility evidence. Binary contents of the private package cannot be read through the connector. No change to local package or application integration.
+
 ## Maintenance
 
 Update this file after each substantive change or verified build, include links to failures and revisions, and distinguish queued changes from confirmed successes.

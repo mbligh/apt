@@ -96,6 +96,12 @@ elif name == "OpenSSL":
     context = SSL.Context(SSL.TLS_CLIENT_METHOD)
     context.set_verify(SSL.VERIFY_PEER, lambda *args: args[-1])
     assert context.get_verify_mode() == SSL.VERIFY_PEER
+elif name == "platformdirs":
+    import os
+    with tempfile.TemporaryDirectory() as temp:
+        os.environ["XDG_CACHE_HOME"] = temp
+        assert module.user_cache_path("example") == Path(temp) / "example"
+        assert module.PlatformDirs("example").user_cache_dir == str(Path(temp) / "example")
 elif name == "yaml":
     assert module.safe_load(module.safe_dump({"value": [1, 2]})) == {"value": [1, 2]}
     assert module.__with_libyaml__

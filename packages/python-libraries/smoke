@@ -95,6 +95,15 @@ elif group == "pymp4":
     assert parsed.major_brand == b"iso5"
     assert parsed.compatible_brands == [b"iso5", b"avc1"]
     assert Box.build(parsed) == box
+elif group == "ecpy":
+    from importlib.metadata import version
+    from pathlib import Path
+    import ecpy
+    from ecpy.curves import Curve
+    assert version("ECPy") == "1.2.5"
+    assert Path(ecpy.__file__).is_relative_to("/usr/lib/python3/dist-packages")
+    curve = Curve.get_curve("secp256r1")
+    assert curve.is_on_curve(curve.generator)
 elif group == "subtitle":
     import subtitle_filter
     assert subtitle_filter.__file__.startswith("/usr/lib/python3/dist-packages/")
