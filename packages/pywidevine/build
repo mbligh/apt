@@ -71,7 +71,11 @@ with zipfile.ZipFile(wheel) as z:
     assert meta["Name"] == "pywidevine" and meta["Version"] == upstream
     assert SpecifierSet(meta["Requires-Python"]).contains("3.13.5")
     requirements = meta.get_all("Requires-Dist", [])
-    depends = ["python3 (>= 3.13)", "python3 (<< 3.14)"]
+    # Upstream imports construct directly, but relies on pymp4's transitive
+    # dependency for its installation. Our pymp4 deliberately uses a separate
+    # construct28 namespace. Keep the direct dependency explicit and leave
+    # upstream Python code and Debian's Construct package unchanged.
+    depends = ["python3 (>= 3.13)", "python3 (<< 3.14)", "python3-construct"]
     for raw in requirements:
         req = Requirement(raw)
         if req.marker and not req.marker.evaluate({"extra": "serve"}):
