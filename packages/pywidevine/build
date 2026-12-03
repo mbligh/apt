@@ -36,6 +36,24 @@ assert p["tool"]["poetry"]["version"] == sys.argv[1]
 assert p["tool"]["poetry"]["license"] == "GPL-3.0-only"
 assert p["build-system"]["build-backend"] == "poetry.core.masonry.api"
 PY
+# Use the independently packaged legacy API without altering system Construct.
+# Match only the reviewed import statements in the pinned upstream release.
+python3 - <<'PY'
+from pathlib import Path
+import re
+expected = {"device.py": 5, "main.py": 1, "pssh.py": 2}
+for name, count in expected.items():
+    path = Path("pywidevine") / name
+    source = path.read_text()
+    source, n_from = re.subn(r"(?m)^from construct import ", "from construct28 import ", source)
+    source, n_import = re.subn(r"(?m)^import construct$", "import construct28 as construct", source)
+    assert n_from + n_import == count, f"Review changed imports in {path}"
+    path.write_text(source)
+PY
+# Retain the exact namespace patch alongside the original source.
+git diff --check
+git diff -- pywidevine > "$tmp/construct28.patch"
+test -s "$tmp/construct28.patch"
 # Local build only; never invoke an isolated build environment or pip.
 python3 -m build --wheel --no-isolation --outdir "$tmp/wheels"
 set -- "$tmp"/wheels/*-none-any.whl
@@ -71,11 +89,9 @@ with zipfile.ZipFile(wheel) as z:
     assert meta["Name"] == "pywidevine" and meta["Version"] == upstream
     assert SpecifierSet(meta["Requires-Python"]).contains("3.13.5")
     requirements = meta.get_all("Requires-Dist", [])
-    # Upstream imports construct directly, but relies on pymp4's transitive
-    # dependency for its installation. Our pymp4 deliberately uses a separate
-    # construct28 namespace. Keep the direct dependency explicit and leave
-    # upstream Python code and Debian's Construct package unchanged.
-    depends = ["python3 (>= 3.13)", "python3 (<< 3.14)", "python3-construct"]
+    # Match the isolated legacy API also used by the packaged pymp4.
+    depends = ["python3 (>= 3.13)", "python3 (<< 3.14)",
+               "python3-construct28 (>= 2.8.8)", "python3-construct28 (<< 2.9)"]
     for raw in requirements:
         req = Requirement(raw)
         if req.marker and not req.marker.evaluate({"extra": "serve"}):
@@ -125,7 +141,7 @@ find "$pkg" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
 dpkg-deb --build --root-owner-group "$pkg" "$out/$binary"_"$version"_all.deb
 mkdir -p "$out/source"
 git archive --format=tar.gz --prefix=pywidevine/ HEAD > "$out/source/pywidevine-$VERSION-$short.tar.gz"
-cp "$root/version" "$root/build" "$root/smoke" "$out/source/"
+cp "$root/version" "$root/build" "$root/smoke" "$tmp/construct28.patch" "$out/source/"
 cp "$root/../../.github/workflows/package-pywidevine.yml" "$out/source/"
 cp "$root/../twinvine/apt-sources" "$out/source/"
 cp "$root/../python-libraries/build" "$out/source/python-libraries-build"

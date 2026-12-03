@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 apt-get -o APT::Update::Error-Mode=any update
+apt-get install -y --no-install-recommends python3-construct
+stable_construct=$(dpkg-query -W -f='${Version}' python3-construct)
 apt-get install -y --no-remove --no-install-recommends \
     /pkgs/python3-pywidevine_[0-9]*.deb \
     python3-yaml/trixie-backports python3-pycryptodome-crypto/trixie-backports \
@@ -12,18 +14,24 @@ python3 - <<'PY'
 from importlib.metadata import version
 from pathlib import Path
 import pywidevine
+import construct
+import construct28
 import Crypto
 import yaml
 import aiohttp
 assert version("pywidevine") == "1.9.0"
 assert Path(pywidevine.__file__).is_relative_to("/usr/lib/python3/dist-packages")
+assert construct.__version__.startswith("2.10.")
+assert construct28.__version__ == "2.8.8"
 assert Crypto.__version__ == "3.23.0"
 assert yaml.safe_load("test: true") == {"test": True}
 PY
+test "$(dpkg-query -W -f='${Version}' python3-construct)" = "$stable_construct"
 pywidevine --help
 set -- /pkgs/python3-pywidevine-source_*.deb
 test "$#" = 1
 dpkg-deb -c "$1" | grep 'pywidevine-1.9.0-'
+dpkg-deb -c "$1" | grep 'construct28.patch'
 apt-get check
 test -z "$(dpkg --audit)"
 test ! -e /usr/bin/pip3
