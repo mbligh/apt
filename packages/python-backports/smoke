@@ -30,6 +30,7 @@ case "$module" in
     fontTools) set -- "$@" unicode-data/trixie-backports ;;
     scrapy) set -- "$@" python3-backports.zstd/trixie-backports python3-brotli/trixie-backports libbrotli1/trixie-backports python3-aiohttp/trixie-backports ;;
     cryptography) set -- "$@" python3-cffi/trixie-backports python3-cffi-backend/trixie-backports ;;
+    OpenSSL) set -- "$@" python3-cryptography/trixie-backports python3-cffi/trixie-backports python3-cffi-backend/trixie-backports ;;
 esac
 apt-get install -y --no-remove --no-install-recommends "$@"
 test "$(dpkg-query -W -f='${Version}' "$binary")" = "$expected"
@@ -88,6 +89,13 @@ elif name == "lxml":
     assert etree.LXML_VERSION[0] >= 6
 elif name == "ftfy":
     assert module.fix_text("Fran\u00c3\u00a7ais") == "Fran\u00e7ais"
+elif name == "OpenSSL":
+    import cryptography
+    from OpenSSL import SSL
+    assert cryptography.__version__ == "46.0.7"
+    context = SSL.Context(SSL.TLS_CLIENT_METHOD)
+    context.set_verify(SSL.VERIFY_PEER, lambda *args: args[-1])
+    assert context.get_verify_mode() == SSL.VERIFY_PEER
 elif name == "yaml":
     assert module.safe_load(module.safe_dump({"value": [1, 2]})) == {"value": [1, 2]}
     assert module.__with_libyaml__

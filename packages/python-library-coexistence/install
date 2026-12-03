@@ -12,6 +12,7 @@ apt-get install -y --no-remove --no-install-recommends \
     python3-aiohttp-swagger3/trixie-backports \
     python3-backports.zstd/trixie-backports python3-brotli/trixie-backports \
     libbrotli1/trixie-backports python3-cryptography/trixie-backports \
+    python3-openssl/trixie-backports \
     python3-cffi/trixie-backports python3-cffi-backend/trixie-backports \
     python3-fonttools/trixie-backports python3-uharfbuzz/trixie-backports \
     python3-skia-pathops/trixie-backports unicode-data/trixie-backports \

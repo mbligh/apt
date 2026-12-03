@@ -7,7 +7,7 @@ modules = [
     "construct", "construct28", "pymp4", "subby", "lxml.etree", "ftfy",
     "langcodes", "wasmtime", "rnet", "scrapy", "aiohttp",
     "aiohttp_swagger3", "backports.zstd", "brotli", "cryptography",
-    "cffi", "_cffi_backend", "fontTools", "uharfbuzz", "pathops",
+    "OpenSSL", "cffi", "_cffi_backend", "fontTools", "uharfbuzz", "pathops",
     "urllib3", "requests", "google.protobuf",
 ]
 for name in modules:

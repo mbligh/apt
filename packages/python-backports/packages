@@ -49,3 +49,6 @@ python3-ftfy python-ftfy 6.3.1 7 ftfy 1
 
 # General-purpose YAML parser update.
 python3-yaml pyyaml 6.0.3 7 yaml 1
+
+# PyOpenSSL compatible with the installed Cryptography 46.x backport.
+python3-openssl pyopenssl 25.3.0 26.2 OpenSSL 1

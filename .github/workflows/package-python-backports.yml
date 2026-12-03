@@ -86,6 +86,8 @@ jobs:
               && case "$SOURCE" in \
                    python-cryptography|python-cryptography-vectors) \
                      printf '%s\n' 'deb-src [check-valid-until=no] https://snapshot.debian.org/archive/debian/20260520T000000Z/ forky main' > /etc/apt/sources.list.d/cryptography-snapshot.list ;; \
+                   pyopenssl) \
+                     printf '%s\n' 'deb-src [check-valid-until=no] https://snapshot.debian.org/archive/debian/20260520T000000Z/ forky main' > /etc/apt/sources.list.d/pyopenssl-snapshot.list ;; \
                    python-backports.zstd) \
                      printf '%s\n' 'deb-src [check-valid-until=no] https://snapshot.debian.org/archive/debian/20260825T000000Z/ forky main' > /etc/apt/sources.list.d/zstd-snapshot.list ;; \
                  esac \
@@ -153,6 +155,7 @@ jobs:
                     libssl-dev libzstd-dev pkg-config python3-bcrypt python3-certifi python3-pretend \
                     python3-pytest python3-pytest-benchmark python3-pytest-xdist python3-pytest-cov \
                     binutils patch ;; \
+                pyopenssl) apt-get install -y --no-remove --no-install-recommends python3-cryptography/trixie-backports python3-cffi/trixie-backports python3-cffi-backend/trixie-backports ;; \
                 python-marisa-trie|lxml) apt-get install -y --no-install-recommends cython3/trixie-backports ;; \
                 uharfbuzz) apt-get install -y --no-remove --no-install-recommends cython3/trixie-backports \
                     libharfbuzz-dev/trixie-backports libharfbuzz0b/trixie-backports \
