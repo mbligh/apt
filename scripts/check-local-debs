@@ -1,0 +1,26 @@
+#!/bin/sh
+# Inspect local Debian packages and simulate dependency resolution.
+# Does not install, publish, upload, modify APT sources, or execute maintainer scripts.
+set -eu
+if [ "$#" -eq 0 ]; then
+    echo "Usage: $0 local-package.deb [local-package.deb ...]" >&2
+    exit 2
+fi
+# Replace each argument with an absolute local path, preserving quoting.
+count=$#
+while [ "$count" -gt 0 ]; do
+    case "$1" in
+        *.deb) ;;
+        *) echo "Expected a local .deb file: $1" >&2; exit 2 ;;
+    esac
+    file=$(realpath -e -- "$1")
+    test -f "$file"
+    shift
+    printf '\nPackage metadata: %s\n' "$file"
+    sha256sum -- "$file"
+    dpkg-deb --field "$file" Package Version Architecture Depends Pre-Depends Conflicts Breaks
+    set -- "$@" "$file"
+    count=$((count - 1))
+done
+printf '\nAPT simulation (no installs or removals):\n'
+apt-get --simulate --no-remove --no-install-recommends install "$@"
