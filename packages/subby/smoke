@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+apt-get -o APT::Update::Error-Mode=any update
+# Opt into the needed signed backports, not a suite-wide upgrade.
+apt-get install -y --no-remove --no-install-recommends \
+    /pkgs/python3-subby_[0-9]*.deb python3-pytest \
+    python3-lxml/trixie-backports python3-ftfy/trixie-backports \
+    python3-langcodes/trixie-backports
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cp -a /pkgs/tests "$tmp/tests"
+cd "$tmp"
+python3 - <<'PY'
+from importlib.metadata import version
+from datetime import timedelta
+from subby import WebVTTConverter
+import subby
+assert version("subby") == "0.5.1"
+assert subby.__file__.startswith("/usr/lib/python3/dist-packages/")
+converted = WebVTTConverter().from_string("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello world\n\n")
+assert len(converted) == 1
+assert converted[0].content == "Hello world"
+assert converted[0].start == timedelta(seconds=1)
+assert converted[0].end == timedelta(seconds=3)
+PY
+python3 -m pytest -q tests
+subby --help
+printf 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello world\n\n' > sample.vtt
+subby convert sample.vtt --no-post-processing
+grep -Fx 'Hello world' sample.srt
+grep -Fx '00:00:01,000 --> 00:00:03,000' sample.srt
+set -- /pkgs/python3-subby-source_*.deb
+test "$#" = 1
+dpkg-deb -c "$1" > "$tmp/source-list"
+grep -E 'subby-0\.5\.1-[0-9a-f]+\.tar\.gz' "$tmp/source-list"
+apt-get check
+test -z "$(dpkg --audit)"
+test ! -e /usr/bin/pip3
+apt-get remove -y python3-subby
+test ! -e /usr/bin/subby
