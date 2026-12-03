@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+apt-get -o APT::Update::Error-Mode=any update
+apt-get install -y --no-install-recommends --no-remove /pkgs/python3-mediaexport_*.deb
+# Ordinary title metadata only, no service, network or protected-media inputs.
+python3 - <<'PY'
+from importlib.metadata import version
+from pathlib import Path
+import mediaexport as me
+assert version("mediaexport") == "0.1.0"
+assert Path(me.__file__).is_relative_to("/usr/lib/python3/dist-packages")
+doc = me.Document(service_tag="LOCAL", service_name="Local catalogue")
+doc.add(me.Entry(id="1", kind="movie", title="Example", year=2026))
+restored = me.loads(me.dumps(doc))
+assert len(restored.titles) == 1
+assert restored.titles[0].title == "Example"
+assert restored.titles[0].year == 2026
+PY
+apt-get check
+test -z "$(dpkg --audit)"
+test ! -e /usr/bin/pip3
+apt-get remove -y python3-mediaexport
+test ! -e /usr/lib/python3/dist-packages/mediaexport/__init__.py

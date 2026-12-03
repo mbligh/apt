@@ -1,0 +1,119 @@
+name: Build standalone Mediaexport library
+permissions:
+  contents: read
+  actions: write
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/mediaexport/**'
+      - '.github/workflows/package-mediaexport.yml'
+  workflow_dispatch:
+concurrency:
+  group: package-mediaexport
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build pinned standalone data-format library from source
+        run: |
+          set -euo pipefail
+          sh -n packages/mediaexport/build
+          sh -n packages/mediaexport/smoke
+          docker build -t mediaexport-builder -f - . <<'EOF'
+          FROM debian:trixie
+          COPY packages/twinvine/apt-sources /tmp/apt-sources
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+              && sh /tmp/apt-sources \
+              && apt-get install -y --no-install-recommends python3 python3-build python3-hatchling python3-packaging \
+                 python3-installer python3-setuptools python3-wheel dpkg-dev git
+          EOF
+          mkdir -p dist
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/work" -w /work mediaexport-builder \
+            sh packages/mediaexport/build /work/dist
+      - name: Verify clean Debian installation
+        id: verify
+        run: |
+          set -euo pipefail
+          if ! compgen -G 'dist/*.deb' >/dev/null; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          docker build -t mediaexport-smoke -f - . <<'EOF'
+          FROM debian:trixie
+          COPY packages/twinvine/apt-sources /tmp/apt-sources
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+              && sh /tmp/apt-sources
+          EOF
+          docker run --rm -v "$PWD/dist:/pkgs:ro" \
+            -v "$PWD/packages/mediaexport/smoke:/smoke:ro" mediaexport-smoke sh /smoke
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: library-source-mediaexport-${{ github.run_attempt }}
+          path: dist/source/*
+          if-no-files-found: ignore
+          retention-days: 90
+          compression-level: 0
+      - uses: actions/upload-artifact@v6
+        if: steps.verify.outputs.changed == 'true'
+        with:
+          name: library-deb-mediaexport-${{ github.run_attempt }}
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: build
+    if: ${{ success() }}
+    runs-on: ubuntu-24.04
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Count verified artifacts
+        id: available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          count=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.name | startswith(\"library-deb-\")) | select(.name | endswith(\"-$GITHUB_RUN_ATTEMPT\")) | .id" | wc -l)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        if: steps.available.outputs.count != '0'
+        with:
+          pattern: library-deb-*-${{ github.run_attempt }}
+          path: dist
+          merge-multiple: true
+      - name: Stage verified packages
+        if: steps.available.outputs.count != '0'
+        id: stage
+        env:
+          APT_SUITE: trixie-backports
+          R2_BUCKET: mbligh-apt
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+        run: |
+          set -euo pipefail
+          for variable in R2_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            test -n "${!variable}" || { echo "::error::Missing R2 secret $variable"; exit 1; }
+          done
+          python3 scripts/r2-publish stage "$GITHUB_RUN_ID"
+      - name: Request signed backports publication
+        if: steps.stage.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run publish-r2.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            --field "run_id=$GITHUB_RUN_ID" --field suite=trixie-backports
