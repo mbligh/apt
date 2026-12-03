@@ -10,11 +10,13 @@ import mediaexport as me
 assert version("mediaexport") == "0.1.0"
 assert Path(me.__file__).is_relative_to("/usr/lib/python3/dist-packages")
 doc = me.Document(service_tag="LOCAL", service_name="Local catalogue")
-doc.add(me.Entry(id="1", kind="movie", title="Example", year=2026))
+doc.add(me.Entry(id="1", kind="movie", title="Example", year=2026,
+                 manifests=[me.Manifest("https://example.invalid/sample.mpd", "dash")]))
 restored = me.loads(me.dumps(doc))
 assert len(restored.titles) == 1
 assert restored.titles[0].title == "Example"
 assert restored.titles[0].year == 2026
+assert restored.titles[0].manifests[0].url == "https://example.invalid/sample.mpd"
 PY
 apt-get check
 test -z "$(dpkg --audit)"
