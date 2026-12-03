@@ -1,0 +1,50 @@
+#!/usr/bin/python3
+"""Test provenance resolution independently of any application or service."""
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import TestCase, main
+from unittest.mock import patch
+import runpy
+from packaging.requirements import Requirement
+
+AUDIT = runpy.run_path(str(Path(__file__).with_name("apt-dependencies")))
+resolve = AUDIT["reviewed_direct_versions"]
+REQ = Requirement("subby @ git+https://github.com/vevv/subby.git@")
+VERSION = "0.5.1+git73bdeb3617ff-1~bpo13+mbligh1"
+
+
+class TestGitProvenance(TestCase):
+    def check_index(self, lines):
+        with patch("subprocess.run", return_value=SimpleNamespace(stdout=lines)):
+            return resolve(REQ, "python3-subby")
+
+    def test_reviewed_source(self):
+        self.assertEqual(self.check_index(
+            f"python3-subby | {VERSION} | https://apt.mbligh.org trixie-backports/main amd64 Packages"
+        ), [VERSION])
+
+    def test_unreviewed_revision(self):
+        self.assertEqual(self.check_index(
+            "python3-subby | 0.5.1+git000000000000-1~bpo13+mbligh1 | https://apt.mbligh.org trixie-backports/main amd64 Packages"
+        ), [])
+
+    def test_unreviewed_origin(self):
+        self.assertEqual(self.check_index(
+            f"python3-subby | {VERSION} | https://example.invalid trixie-backports/main amd64 Packages"
+        ), [])
+
+    def test_different_url(self):
+        self.assertIsNone(resolve(
+            Requirement("subby @ git+https://example.invalid/subby.git@main"),
+            "python3-subby",
+        ))
+
+    def test_different_package(self):
+        self.assertIsNone(resolve(REQ, "python3-other"))
+
+    def test_no_candidate(self):
+        self.assertEqual(self.check_index(""), [])
+
+
+if __name__ == "__main__":
+    main()

@@ -33,6 +33,39 @@ EXTRAS = {
 }
 
 
+# Reviewed, standalone subtitle library. Only accept this exact upstream
+# requirement and the package built from the separately pinned Git revision.
+# A name match alone is never sufficient to resolve a direct URL.
+REVIEWED_DIRECT_URLS = {
+    ("subby", "git+https://github.com/vevv/subby.git@"): (
+        "python3-subby", "0.5.1+git73bdeb3617ff",
+    ),
+}
+
+
+def reviewed_direct_versions(requirement, package):
+    review = REVIEWED_DIRECT_URLS.get(
+        (canonicalize_name(requirement.name), requirement.url)
+    )
+    if review is None or review[0] != package:
+        return None
+    prefix = review[1]
+    pattern = re.compile(re.escape(prefix) + r"-[0-9]+~bpo13\+mbligh[0-9]+")
+    proc = subprocess.run(["apt-cache", "madison", package], text=True,
+                          capture_output=True, check=True,
+                          env={**os.environ, "LC_ALL": "C"})
+    versions = []
+    for line in proc.stdout.splitlines():
+        fields = line.split("|")
+        if len(fields) != 3:
+            continue
+        version, origin = fields[1].strip(), fields[2].strip()
+        if (origin.startswith("https://apt.mbligh.org ")
+                and pattern.fullmatch(version)):
+            versions.append(version)
+    return list(dict.fromkeys(versions))
+
+
 def candidate(name):
     proc = subprocess.run(["apt-cache", "policy", name], text=True,
                           capture_output=True, check=True,
@@ -110,10 +143,18 @@ def main():
             clauses = []
             issues = []
             if req.url:
-                issues.append("direct URL: requires separately reviewed Debian package")
+                reviewed = reviewed_direct_versions(req, package)
+                if reviewed is None:
+                    issues.append("direct URL: requires separately reviewed Debian package")
+                elif not reviewed:
+                    issues.append("reviewed Git revision not available in private signed APT index")
+                else:
+                    version = reviewed[0]
+                    # An immutable Git requirement is not an ordinary version range.
+                    clauses = [f"{package} (= {version})"]
             if not version:
                 issues.append("no APT candidate")
-            else:
+            elif not req.url:
                 try:
                     compatible = next((v for v in versions
                                        if satisfies(v, relations(req, package, v))), None)
