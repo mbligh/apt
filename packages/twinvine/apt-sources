@@ -3,12 +3,12 @@
 # their normal signed Release priorities. Never enable testing binary packages.
 set -eu
 printf '%s\n' 'deb http://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/debian-backports.list
-code=$(curl -LsS --retry 3 -o /tmp/mbligh-backports-InRelease -w '%{http_code}' \
+code=$(curl -LsS --retry 5 --retry-all-errors --retry-max-time 120 --connect-timeout 15 --max-time 45 -o /tmp/mbligh-backports-InRelease -w '%{http_code}' \
     https://apt.mbligh.org/dists/trixie-backports/InRelease)
 case "$code" in
     404) echo "Private backports not published yet; auditing official Debian only" ;;
     200)
-        curl -fLsS --retry 3 https://apt.mbligh.org/mbligh-archive-keyring.gpg \
+        curl -fLsS --retry 5 --retry-all-errors --retry-max-time 120 --connect-timeout 15 --max-time 45 https://apt.mbligh.org/mbligh-archive-keyring.gpg \
             -o /usr/share/keyrings/mbligh-archive-keyring.gpg
         printf '%s\n' 'deb [signed-by=/usr/share/keyrings/mbligh-archive-keyring.gpg] https://apt.mbligh.org trixie-backports main' > /etc/apt/sources.list.d/mbligh-backports.list
         ;;

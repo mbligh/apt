@@ -99,7 +99,7 @@ jobs:
           source_version=$(docker run --rm -v "$PWD/packages/python-backports/resolve:/resolve:ro" \
             backport-source sh /resolve "$SOURCE" "$MINIMUM" "$MAXIMUM")
           version="$source_version~bpo13+mbligh$REVISION"
-          curl -fLsS --retry 3 https://apt.mbligh.org/dists/trixie-backports/main/binary-amd64/Packages.gz -o /tmp/backports.gz
+          curl -fLsS --retry 5 --retry-all-errors --retry-max-time 120 --connect-timeout 15 --max-time 45 https://apt.mbligh.org/dists/trixie-backports/main/binary-amd64/Packages.gz -o /tmp/backports.gz
           gzip -cd /tmp/backports.gz > /tmp/backports
           grep -q '^Package: ' /tmp/backports
           published=$(awk -v wanted="$BINARY" 'BEGIN {RS="";FS="\n"} {p=v=""; for(i=1;i<=NF;i++){if($i~/^Package: /)p=substr($i,10);if($i~/^Version: /)v=substr($i,10)} if(p==wanted)print v}' /tmp/backports)
@@ -147,7 +147,7 @@ jobs:
                 python-urllib3|python-scrapy) apt-get install -y --no-install-recommends python3-brotli/trixie-backports libbrotli1/trixie-backports ;; \
               esac \
               && case "$SOURCE" in \
-                python-urllib3) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports ;; \
+                python-urllib3|platformdirs) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports ;; \
                 python-scrapy) apt-get install -y --no-install-recommends python3-trove-classifiers/trixie-backports python3-backports.zstd/trixie-backports python3-aiohttp/trixie-backports ;; \
                 python-cryptography) apt-get install -y --no-install-recommends cargo/trixie-backports rustc/trixie-backports \
                     python3-cryptography-vectors/trixie-backports python3-cffi/trixie-backports python3-cffi-backend/trixie-backports \
