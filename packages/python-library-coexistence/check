@@ -8,7 +8,7 @@ modules = [
     "langcodes", "wasmtime", "rnet", "scrapy", "aiohttp",
     "aiohttp_swagger3", "backports.zstd", "brotli", "cryptography",
     "OpenSSL", "cffi", "_cffi_backend", "fontTools", "uharfbuzz", "pathops",
-    "urllib3", "requests", "google.protobuf",
+    "urllib3", "requests", "google.protobuf", "platformdirs", "ecpy",
 ]
 for name in modules:
     mod = import_module(name)
@@ -46,4 +46,17 @@ assert zstd.decompress(zstd.compress(data)) == data
 digest = hashes.Hash(hashes.SHA256())
 digest.update(data)
 assert digest.finalize() == hashlib.sha256(data).digest()
+from importlib.metadata import version
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import os
+import platformdirs
+from ecpy.curves import Curve
+
+assert version("ECPy") == "1.2.5"
+with TemporaryDirectory() as tmp:
+    os.environ["XDG_CACHE_HOME"] = tmp
+    assert platformdirs.user_cache_path("example") == Path(tmp) / "example"
+curve = Curve.get_curve("secp256r1")
+assert curve.is_on_curve(curve.generator)
 print("Offline coexistence checks passed")

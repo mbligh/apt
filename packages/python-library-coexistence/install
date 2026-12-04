@@ -19,7 +19,8 @@ apt-get install -y --no-remove --no-install-recommends \
     libharfbuzz0b/trixie-backports libharfbuzz-subset0/trixie-backports \
     libharfbuzz-raster0/trixie-backports libharfbuzz-vector0/trixie-backports \
     libharfbuzz-gpu0/trixie-backports python3-urllib3/trixie-backports \
-    python3-protobuf/trixie-backports
+    python3-protobuf/trixie-backports \
+    python3-platformdirs/trixie-backports python3-ecpy/trixie-backports
 test "$(dpkg-query -W -f='${Version}' python3-construct)" = "$stable_construct"
 apt-get check
 test -z "$(dpkg --audit)"
