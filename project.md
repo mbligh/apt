@@ -378,3 +378,14 @@ Swagger's full compatibility test suite passed, and backports.zstd is now publis
 ## TwinVine current handover
 
 See [twinvine.md](twinvine.md) for the current state, constraints, explicit temporary test exclusions, Cargo vendoring decision and remaining work. It supersedes conflicting historical TwinVine/backport status notes above.
+
+## curl_cffi for system Python
+
+Package upstream curl_cffi 0.14.0 amd64 ABI3 wheel, pinned by SHA-256,
+as python3-curl-cffi for Debian 13 Python 3.13. Use Debian CFFI and
+certifi dependencies rather than bundling the Python dependency closure.
+The wheel contains its own browser-capable native curl implementation;
+ordinary Debian libcurl is not a substitute. CI must verify a native
+impersonation profile and yt-dlp target discovery before signed R2
+publication. The separate PyInstaller ytdl-sub release embeds its own
+Python and yt-dlp and does not automatically gain system Python modules.

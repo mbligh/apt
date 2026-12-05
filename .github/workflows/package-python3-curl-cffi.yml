@@ -1,0 +1,20 @@
+name: Build python3-curl-cffi
+
+permissions:
+  contents: read
+  actions: write  # Allow the reusable build to dispatch index publication
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/python3-curl-cffi/**'
+      - '.github/workflows/package-python3-curl-cffi.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    uses: ./.github/workflows/package-build.yml
+    with:
+      package: python3-curl-cffi
+    secrets: inherit

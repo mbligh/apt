@@ -355,6 +355,20 @@ jobs:
                 apt-get -s install /pkgs/srvadmin-hapi*.deb /pkgs/srvadmin-idracadm7*.deb /pkgs/srvadmin-idracadm8*.deb
               '
               ;;
+            python3-curl-cffi)
+              docker run --rm -v "$PWD/dist:/pkgs:ro" debian:trixie sh -ec '
+                apt-get update -qq
+                apt-get install -y --no-install-recommends /pkgs/python3-curl-cffi_*.deb
+                python3 -c "from curl_cffi import Curl; c=Curl(); c.impersonate(\"chrome142\"); c.close()"
+                apt-get install -y --no-install-recommends curl
+                curl -fsSL --retry 3 https://apt.mbligh.org/pool/main/yt-dlp-sabr_2026.12.02.180010+asset000823426922-2_all.deb -o /tmp/yt.deb
+                echo "9940486c06495a0688dd1fb8e603e3bd7c5bec0a6813439ef6c3583a9181754e  /tmp/yt.deb" | sha256sum -c -
+                dpkg-deb -x /tmp/yt.deb /tmp/yt
+                /usr/bin/python3 /tmp/yt/usr/bin/yt-dlp --list-impersonate-targets > /tmp/targets
+                cat /tmp/targets
+                grep -Ei "chrome.*curl_cffi" /tmp/targets
+              '
+              ;;
             ytdl-sub)
               docker run --rm -v "$PWD/dist:/pkgs:ro" debian:trixie sh -ec '
                 apt-get update -qq
