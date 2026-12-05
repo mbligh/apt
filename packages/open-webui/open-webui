@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+# Keep application-specific wheels out of the system Python import path.
+export PYTHONPATH=/usr/lib/open-webui/app:/usr/lib/open-webui/python
+export PYTHONNOUSERSITE=1 PYTHONSAFEPATH=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+export FROM_INIT_PY=true
+export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+export ENABLE_PIP_INSTALL_FRONTMATTER_REQUIREMENTS=false
+if [ "$#" -eq 1 ] && [ "$1" = --version ]; then
+    exec /usr/bin/python3 -c 'from importlib.metadata import version; print("Open WebUI version: " + version("open-webui"))'
+fi
+exec /usr/bin/python3 -c 'from open_webui import app; app()' "$@"

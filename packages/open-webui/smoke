@@ -1,0 +1,65 @@
+#!/bin/sh
+set -eu
+deb=$(find /pkgs -maxdepth 1 -name 'open-webui_*.deb' -print)
+test -n "$deb"
+apt-get update -qq
+apt-get install -y --no-install-recommends "$deb"
+# The installed code must depend on Debian's interpreter and must not require
+# a venv, pip, uv, Docker or Node.js.
+test ! -e /usr/lib/open-webui/pyvenv.cfg
+for command in pip3 uv docker node npm; do
+    if command -v "$command" >/dev/null; then
+        echo "Unexpected runtime installer/tool: $command" >&2
+        exit 1
+    fi
+done
+open-webui --version | grep -Fq "Open WebUI version: "
+/usr/bin/python3 -c 'import sys, audioop; assert sys.version_info[:2] == (3,13)'
+PYTHONPATH=/usr/lib/open-webui/python /usr/bin/python3 - <<'PY'
+import torch, torchvision, torchaudio
+from pydub import AudioSegment
+assert torch.__version__ == '2.9.1+cpu'
+assert not torch.cuda.is_available()
+assert (torch.ones(2) + 1).tolist() == [2, 2]
+assert len(AudioSegment.silent(duration=100)) == 100
+PY
+state=$(mktemp -d)
+chown nobody:nogroup "$state"
+cd "$state"
+# Test as an ordinary user, with no external models or credentials.
+export HOME="$state" DATA_DIR="$state/data" STATIC_DIR="$state/static" XDG_CACHE_HOME="$state/cache"
+export ENV=prod RAG_EMBEDDING_ENGINE=openai AUDIO_STT_ENGINE=openai AUDIO_TTS_ENGINE=openai
+export ENABLE_OPENAI_API=false ENABLE_OLLAMA_API=false OFFLINE_MODE=true ENABLE_VERSION_UPDATE_CHECK=false
+export ANONYMIZED_TELEMETRY=false CORS_ALLOW_ORIGIN=http://127.0.0.1:18080
+runuser -p -u nobody -- open-webui serve --host 127.0.0.1 --port 18080 > "$state/start.log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; cat "$state/start.log"' EXIT
+for attempt in $(seq 1 120); do
+    if curl -fsS --max-time 2 http://127.0.0.1:18080/health > "$state/health.json" 2>/dev/null; then
+        break
+    fi
+    kill -0 "$pid"
+    sleep 2
+done
+/usr/bin/python3 -c 'import json; assert json.load(open("health.json"))["status"] is True'
+curl -fsS http://127.0.0.1:18080/api/version > "$state/version.json"
+expected=$(dpkg-deb -f "$deb" Version)
+EXPECTED="${expected%-*}" /usr/bin/python3 -c 'import json,os; assert json.load(open("version.json"))["version"] == os.environ["EXPECTED"]'
+curl -fsS http://127.0.0.1:18080/ > "$state/index.html"
+grep -Fq '<title>Open WebUI' "$state/index.html"
+test -s "$state/data/webui.db"
+test -s "$state/.webui_secret_key"
+kill "$pid"
+wait "$pid" || true
+trap - EXIT
+# Package removal must leave user state alone. Check the packaged conffile and
+# reinstall without replacing local configuration.
+cp /etc/open-webui/open-webui.conf "$state/config.original"
+echo '# local change' >> /etc/open-webui/open-webui.conf
+dpkg -i "$deb"
+grep -Fxq '# local change' /etc/open-webui/open-webui.conf
+dpkg -r open-webui
+test ! -e /usr/bin/open-webui
+test -s /etc/open-webui/open-webui.conf
+test -s "$state/data/webui.db"
+echo 'Open WebUI Python 3.13 package smoke test passed'

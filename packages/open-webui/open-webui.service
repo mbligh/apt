@@ -1,0 +1,32 @@
+[Unit]
+Description=Open WebUI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=open-webui
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/open-webui
+Environment=HOME=/var/lib/open-webui
+Environment=DATA_DIR=/var/lib/open-webui/data
+Environment=STATIC_DIR=/var/lib/open-webui/static
+Environment=XDG_CACHE_HOME=/var/lib/open-webui/cache
+Environment=HF_HOME=/var/lib/open-webui/cache/huggingface
+Environment=TIKTOKEN_CACHE_DIR=/var/lib/open-webui/cache/tiktoken
+Environment=ENV=prod
+Environment=UVICORN_WORKERS=1
+EnvironmentFile=/etc/open-webui/open-webui.conf
+ExecStart=/usr/bin/open-webui serve --host ${HOST} --port ${PORT}
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=60
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

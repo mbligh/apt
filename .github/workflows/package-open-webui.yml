@@ -1,0 +1,104 @@
+name: Build Open WebUI
+
+permissions:
+  contents: read
+  actions: write
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/open-webui/**'
+      - '.github/workflows/package-open-webui.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: package-open-webui
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check published version
+        id: check
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          source packages/open-webui/version
+          wanted="$VERSION-$REVISION"
+          curl -fLsS --retry 3 https://apt.mbligh.org/dists/trixie/main/binary-amd64/Packages.gz -o /tmp/openwebui-Packages.gz
+          gzip -cd /tmp/openwebui-Packages.gz > /tmp/openwebui-Packages
+          grep -q '^Package: ' /tmp/openwebui-Packages
+          existing=$(awk 'BEGIN{RS="";FS="\n"} {p=v=a="";for(i=1;i<=NF;i++){if($i~/^Package: /)p=substr($i,10);if($i~/^Version: /)v=substr($i,10);if($i~/^Architecture: /)a=substr($i,15)}if(p=="open-webui"&&a=="amd64")print v}' /tmp/openwebui-Packages)
+          for old in $existing; do
+            if dpkg --compare-versions "$old" ge "$wanted"; then
+              if [[ "$old" == "$wanted" && "$GITHUB_EVENT_NAME" == push ]]; then
+                git cat-file -e "${BEFORE_SHA}^{commit}"
+                git diff --quiet "$BEFORE_SHA" HEAD -- packages/open-webui/ || {
+                  echo "::error::Already published $wanted; bump REVISION for recipe changes"
+                  exit 1
+                }
+              fi
+              echo "Already published $old; skipping"
+              echo 'build=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo 'build=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v6
+        if: steps.check.outputs.build == 'true'
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v7
+        if: steps.check.outputs.build == 'true'
+        with:
+          version: '0.13.9'
+          enable-cache: false
+      - name: Assemble native Debian package
+        if: steps.check.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          PYTHON="$(command -v python3)" sh packages/open-webui/build.sh
+          dpkg-deb --info dist/open-webui_*.deb
+      - name: Test on clean Debian 13
+        if: steps.check.outputs.build == 'true'
+        run: |
+          docker run --rm -v "$PWD/dist:/pkgs:ro" \
+            -v "$PWD/packages/open-webui/smoke:/smoke:ro" \
+            debian:trixie sh /smoke
+      - uses: actions/upload-artifact@v6
+        if: steps.check.outputs.build == 'true'
+        with:
+          name: debian-packages
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: Stage verified package to R2
+        if: steps.check.outputs.build == 'true'
+        id: stage
+        env:
+          R2_BUCKET: mbligh-apt
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+        run: |
+          set -euo pipefail
+          for value in R2_ACCOUNT_ID AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            test -n "${!value}" || { echo "::error::Missing $value"; exit 1; }
+          done
+          python3 scripts/r2-publish stage "$GITHUB_RUN_ID"
+      - name: Request signed APT index update
+        if: steps.stage.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run publish-r2.yml --repo "$GITHUB_REPOSITORY" --ref main --field "run_id=$GITHUB_RUN_ID"
