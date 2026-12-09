@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+apt-get update
+apt-get install -y --no-install-recommends fontconfig
+snapshot() {
+    find /etc/fonts -type f -exec sha256sum {} + | sort
+    find /etc/fonts -type l -printf '%p -> %l\n' | sort
+}
+snapshot > /tmp/fonts.before
+apt-get install -y --no-install-recommends /pkgs/mbligh-fonts_*.deb
+font=/usr/share/fonts/opentype/mbligh/myfixed.otb
+test "$(fc-scan --format '%{family}|%{style}|%{pixelsize}|%{scalable}' "$font")" = 'MyFixed|SemiCondensed|13|False'
+# Explicitly test discovery with a private config, regardless of distro policy.
+cat > /tmp/font-test.conf <<'CONFIG'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>/usr/share/fonts</dir>
+  <cachedir>/tmp/font-test-cache</cachedir>
+</fontconfig>
+CONFIG
+test "$(FONTCONFIG_FILE=/tmp/font-test.conf fc-match -f '%{file}' 'MyFixed:style=SemiCondensed')" = "$font"
+snapshot > /tmp/fonts.after
+cmp /tmp/fonts.before /tmp/fonts.after
+apt-get check
+test -z "$(dpkg --audit)"
+apt-get remove -y mbligh-fonts
+test ! -e "$font"
+snapshot > /tmp/fonts.after
+cmp /tmp/fonts.before /tmp/fonts.after

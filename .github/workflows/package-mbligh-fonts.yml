@@ -1,0 +1,17 @@
+name: Build mbligh-fonts
+permissions:
+  contents: read
+  actions: write
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/mbligh-fonts/**'
+      - '.github/workflows/package-mbligh-fonts.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    uses: ./.github/workflows/package-build.yml
+    with:
+      package: mbligh-fonts
+    secrets: inherit

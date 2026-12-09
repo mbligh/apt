@@ -299,6 +299,13 @@ jobs:
             python -m venv /tmp/pypi-packager
             /tmp/pypi-packager/bin/pip install 'pip==26.2.2'
             /tmp/pypi-packager/bin/python scripts/build-pypi-debs --package "${PACKAGE#pypi-}" --debian-packages /tmp/debian-trixie-Packages.xz || rc=$?
+          elif [[ "$PACKAGE" == mbligh-fonts ]]; then
+            docker run --rm -v "$PWD:/work" -w /work debian:trixie sh -ec '
+              apt-get update
+              apt-get install -y --no-install-recommends fonttosfnt fontconfig python3-fonttools dpkg-dev
+              sh packages/mbligh-fonts/build.sh
+            ' || rc=$?
+            sudo chown -R "$(id -u):$(id -g)" dist
           else
             test -f "packages/$PACKAGE/build.sh"
             sh "packages/$PACKAGE/build.sh" || rc=$?
@@ -483,6 +490,11 @@ jobs:
               dpkg-deb -f dist/jellyfin-web_*.deb Architecture | grep -qx all
               dpkg-deb -f dist/jellyfin-web_*.deb Depends | grep -qvE 'nodejs|npm' || test -z "$(dpkg-deb -f dist/jellyfin-web_*.deb Depends)"
               dpkg-deb --ctrl-tarfile dist/jellyfin-web_*.deb | tar -xOf - ./conffiles | grep -qx /usr/share/jellyfin/web/config.json
+              ;;
+            mbligh-fonts)
+              test "$(dpkg-deb -f dist/mbligh-fonts_*.deb Architecture)" = all
+              docker run --rm -v "$PWD/dist:/pkgs:ro" \
+                -v "$PWD/packages/mbligh-fonts/smoke:/smoke:ro" debian:trixie sh /smoke
               ;;
             mbligh-tools)
               mkdir -p /tmp/mbligh-tools-extracted

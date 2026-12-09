@@ -1,4 +1,15 @@
 # mbligh apt repository — project outline
+
+## MyFixed bitmap font package
+
+Build architecture-independent mbligh-fonts from the checksum-pinned original
+Apple X11fonts-14 copy of X.Org font-misc-misc 1.1.2 6x13.bdf. Rename FAMILY_NAME
+to MyFixed and convert with fonttosfnt -b -c -g 2 -m 2. Verify all 4,120 mapped
+glyphs bit-for-bit, native 13px strike and non-scalable format. Install under
+/usr/share/fonts/opentype/mbligh, relying on standard Fontconfig triggers;
+do not change global bitmap settings. Clean Debian 13 installation/removal
+tests gate signed R2 publication to trixie/main.
+
 ## Open WebUI native Python 3.13 package
 
 Build the 0.13.5 CPU edition for Debian 13 amd64 from hash-pinned PyPI wheel and source lock, with prebuilt frontend, CPU-only torch wheels, and Debian python3-audioop-lts to address pydub use of removed stdlib audioop. Preserve upstream branding. Use system Python 3.13, app-private dependencies (no virtualenv, pip, Docker or Node at runtime), loopback-only systemd dynamic user, persistent SQLite/Chroma state and configuration. No auto-start until administrator setup; no dynamic pip installation or model downloads on initial startup. Clean Debian smoke tests verify audio, CPU torch, HTTP health/version/UI and removal/reinstall; signed R2 publication only on successful tests, with version/revision preflight. No MongoDB because upstream requires relational application storage. See packages/open-webui/README.md.

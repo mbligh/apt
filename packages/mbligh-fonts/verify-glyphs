@@ -1,0 +1,32 @@
+#!/usr/bin/python3
+"""Compare every encoded non-NUL BDF glyph with the OTB bitmap strike."""
+import sys
+from pathlib import Path
+from fontTools.ttLib import TTFont
+
+source, output = sys.argv[1:]
+font = TTFont(output)
+assert not font.getTableData("glyf")
+strike, = font["EBLC"].strikes
+size = strike.bitmapSizeTable
+assert (size.ppemX, size.ppemY, size.bitDepth) == (13, 13, 1)
+bitmaps, = font["EBDT"].strikeData
+cmap = font.getBestCmap()
+codes = set()
+for block in Path(source).read_text().split("STARTCHAR ")[1:]:
+    lines = block.splitlines()
+    code = int(next(line.split()[1] for line in lines if line.startswith("ENCODING ")))
+    # fonttosfnt reserves glyph zero for .notdef rather than mapping U+0000.
+    if code == 0:
+        continue
+    codes.add(code)
+    glyph = bitmaps[cmap[code]]
+    glyph.ensureDecompiled()
+    metrics = glyph.metrics
+    assert (metrics.width, metrics.height, metrics.Advance) == (6, 13, 6), code
+    assert (metrics.BearingX, metrics.BearingY) == (0, 11), code
+    expected = bytes.fromhex("".join(lines[lines.index("BITMAP")+1:lines.index("ENDCHAR")]))
+    assert glyph.imageData == expected, code
+assert len(codes) == 4120
+assert codes == set(cmap)
+print(f"Verified {len(codes)} original 6x13 glyphs, bit for bit")
