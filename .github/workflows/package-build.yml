@@ -302,7 +302,7 @@ jobs:
           elif [[ "$PACKAGE" == mbligh-fonts ]]; then
             docker run --rm -v "$PWD:/work" -w /work debian:trixie sh -ec '
               apt-get update
-              apt-get install -y --no-install-recommends fonttosfnt fontconfig python3-fonttools dpkg-dev
+              apt-get install -y --no-install-recommends xfonts-utils fontconfig python3-fonttools dpkg-dev
               sh packages/mbligh-fonts/build.sh
             ' || rc=$?
             sudo chown -R "$(id -u):$(id -g)" dist

@@ -6,7 +6,7 @@ https://github.com/apple-oss-distributions/X11fonts/blob/90a2a45f4a4e76e6b7c0e01
 
 The SHA-256 is checked before building. Only FAMILY_NAME is changed to MyFixed.
 Conversion uses fonttosfnt -b -c -g 2 -m 2; do not use PCF as input.
-Build on Debian 13 with fonttosfnt, fontconfig, python3-fonttools and dpkg-dev:
+Build on Debian 13 with xfonts-utils (provides fonttosfnt), fontconfig, python3-fonttools and dpkg-dev:
 run packages/mbligh-fonts/build.sh from the checkout.
 
 Install with sudo apt install mbligh-fonts. Geany editor_font may be set to
