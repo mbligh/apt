@@ -35,6 +35,7 @@ ALIASES = {
     "ruamel-yaml": "python3-ruamel.yaml",
     "python-dateutil": "python3-dateutil",
     "pysocks": "python3-socks",
+    "pytz": "python3-tz",
 }
 EXTRAS = {("requests", "socks"): ["python3-socks"],
           ("lxml", "html_clean"): ["python3-lxml-html-clean"]}

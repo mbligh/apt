@@ -56,10 +56,13 @@ This is a compatibility trial, not a claim that the widened range works.
 
 ## Article extraction and HTML conversion
 
-Trafilatura 2.0.0, courlan 1.3.2, htmldate 1.10.0 and jusText 3.0.2
-are built together; Markdownify 1.2.4 is independent. These releases
-use trixie's native lxml, urllib3, dateparser, tld, Babel and BeautifulSoup
-rather than upgrading core libraries for the latest Trafilatura.
+Trafilatura 2.4.0, courlan 1.5.0, htmldate 1.11.0, charset-normalizer 3.5.3,
+dateparser 1.4.3 and unchanged jusText 3.0.2 are built together; Markdownify
+1.2.4 is independent. Use the already-published signed lxml >=6.1.3 and
+urllib3 >=2.8.0 backports, without relaxing upstream dependency bounds.
+The charset-normalizer pure-Python wheel avoids bundling a native extension.
+Map PyPI pytz to Debian python3-tz. The article smoke test checks nested inline
+link extraction in addition to the existing checks.
 Map the lxml html_clean extra to Debian python3-lxml-html-clean.
 For dateutil >=2.9.0.post0 use Debian python3-dateutil >=2.9.0-4:
 the two upstream wheels differ in generated version and bundled timezone

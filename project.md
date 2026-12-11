@@ -409,3 +409,7 @@ existing checksum-pinned Python library workflow. Use stable Debian
 dependencies where compatible; no pip, venv or bundled dependency closure.
 Test extraction and conversion in clean trixie before signed backports
 publication. See packages/python-libraries/README.md for dependency mapping.
+
+## Article extraction upgrade
+
+Package Trafilatura 2.4.0 with courlan 1.5.0, htmldate 1.11.0, charset-normalizer 3.5.3 and dateparser 1.4.3 in one checksum-pinned article group; reuse published lxml 6.1.3 and urllib3 2.8.0 backports. Preserve upstream version bounds. Clean Debian installation and nested inline-link extraction smoke tests gate publication.

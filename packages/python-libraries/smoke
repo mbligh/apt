@@ -32,6 +32,9 @@ if [ "$group" = pymp4 ]; then
     apt-get install -y --no-install-recommends python3-construct python3-pytest
     stable_construct=$(dpkg-query -W -f='${Version}' python3-construct)
 fi
+if [ "$group" = article ]; then
+    apt-get install -y --no-remove --no-install-recommends python3-lxml/trixie-backports python3-urllib3/trixie-backports python3-justext
+fi
 apt-get install -y --no-remove --no-install-recommends /pkgs/*.deb
 if [ "$group" = pymp4 ]; then
     test "$(dpkg-query -W -f='${Version}' python3-construct)" = "$stable_construct"
@@ -109,7 +112,12 @@ elif group == "article":
     import htmldate
     import justext
     import trafilatura
-    for module in (courlan, htmldate, justext, trafilatura):
+    import charset_normalizer
+    import dateparser
+    assert trafilatura.__version__ == "2.4.0"
+    assert charset_normalizer.__version__ == "3.5.3"
+    assert dateparser.__version__ == "1.4.3"
+    for module in (courlan, htmldate, justext, trafilatura, charset_normalizer, dateparser):
         assert module.__file__.startswith("/usr/lib/python3/dist-packages/")
     html = """<html><head><title>Garden report</title>
     <meta property="article:published_time" content="2025-05-12T12:00:00Z">
@@ -126,6 +134,9 @@ elif group == "article":
     article = trafilatura.extract(html, output_format="markdown")
     assert "varieties of tomatoes" in article
     assert "fruit trees have blossomed" in article
+    nested = html.replace("varieties of tomatoes", '<em>‘<a href="https://example.org/tomatoes">varieties of tomatoes</a>’</em>')
+    extracted = trafilatura.extract(nested, output_format="html", include_links=True, include_formatting=True)
+    assert "https://example.org/tomatoes" in extracted and "and peppers" in extracted
 elif group == "markdownify":
     import markdownify
     assert markdownify.__file__.startswith("/usr/lib/python3/dist-packages/")
