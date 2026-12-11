@@ -36,7 +36,8 @@ ALIASES = {
     "python-dateutil": "python3-dateutil",
     "pysocks": "python3-socks",
 }
-EXTRAS = {("requests", "socks"): ["python3-socks"]}
+EXTRAS = {("requests", "socks"): ["python3-socks"],
+          ("lxml", "html_clean"): ["python3-lxml-html-clean"]}
 
 
 def run(*args, **kwargs):
@@ -86,6 +87,12 @@ def relationships(raw):
     result = []
     for spec in sorted(requirement.specifier, key=str):
         v = spec.version
+        # dateutil's post0 wheel changes only generated version metadata and
+        # bundled timezone data; Debian uses system tzdata and 2.9.0-4.
+        if name == "python-dateutil" and spec.operator == ">=" and v == "2.9.0.post0":
+            v = "2.9.0-4"
+            result.append(f"{package} (>= {epoch}{v})")
+            continue
         if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", v):
             raise ValueError("Unsupported version syntax: " + raw)
         bound = epoch + v

@@ -400,3 +400,12 @@ ordinary Debian libcurl is not a substitute. CI must verify a native
 impersonation profile and yt-dlp target discovery before signed R2
 publication. The separate PyInstaller ytdl-sub release embeds its own
 Python and yt-dlp and does not automatically gain system Python modules.
+
+## Deck article processing libraries
+
+Package Trafilatura 2.0.0, courlan 1.3.2, htmldate 1.10.0, jusText 3.0.2
+and Markdownify 1.2.4 as individual system-Python Debian packages via the
+existing checksum-pinned Python library workflow. Use stable Debian
+dependencies where compatible; no pip, venv or bundled dependency closure.
+Test extraction and conversion in clean trixie before signed backports
+publication. See packages/python-libraries/README.md for dependency mapping.
