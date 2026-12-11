@@ -61,7 +61,8 @@ dateparser 1.4.3 and unchanged jusText 3.0.2 are built together; Markdownify
 1.2.4 is independent. Use the already-published signed lxml >=6.1.3 and
 urllib3 >=2.8.0 backports, without relaxing upstream dependency bounds.
 The charset-normalizer pure-Python wheel avoids bundling a native extension.
-Map PyPI pytz to Debian python3-tz. The article smoke test checks nested inline
+Map PyPI pytz to Debian python3-tz and regex calendar versions to Debian's
+0.1.YYYYMMDD format (trixie's 0.1.20241106 satisfies >=2024.9.11). The article smoke test checks nested inline
 link extraction in addition to the existing checks.
 Map the lxml html_clean extra to Debian python3-lxml-html-clean.
 For dateutil >=2.9.0.post0 use Debian python3-dateutil >=2.9.0-4:

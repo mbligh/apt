@@ -94,6 +94,10 @@ def relationships(raw):
             v = "2.9.0-4"
             result.append(f"{package} (>= {epoch}{v})")
             continue
+        # Debian regex uses 0.1.YYYYMMDD rather than the PyPI YYYY.M.D.
+        if name == "regex" and re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}", v):
+            year, month, day = map(int, v.split("."))
+            v = "0.1." + datetime.date(year, month, day).strftime("%Y%m%d")
         if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", v):
             raise ValueError("Unsupported version syntax: " + raw)
         bound = epoch + v

@@ -152,7 +152,7 @@
     "sha256": "cbce86c64e0cea5c54c84c015d34c903d46c51bfad50632bf2f05a6141d10c05",
     "source": "dateparser-1.4.3.tar.gz",
     "source_sha256": "bab8c43a746266e68142f4926e69438ce551441aa88e54e78bb6410bf3ee7000",
-    "revision": 1
+    "revision": 2
   },
   {
     "group": "article",
