@@ -1,0 +1,57 @@
+#!/bin/sh
+set -eu
+apt-get update
+apt-get install -y --no-install-recommends python3-greenlet
+apt-get install -y --no-install-recommends --no-remove /pkgs/python3-greenlet_*.deb /pkgs/python3-playwright_*.deb chromium
+test "$(readlink /usr/lib/python3/dist-packages/playwright/driver/node)" = /usr/bin/node
+test ! -e /usr/bin/npm
+test "$(playwright --version)" = 'Version 1.66.0'
+test "$(python3 -m playwright --version)" = 'Version 1.66.0'
+node --version
+chromium --version
+# Run unprivileged with an empty home, without downloading upstream browsers.
+useradd --create-home --shell /bin/sh playwright-test
+runuser -u playwright-test -- env HOME=/home/playwright-test /usr/bin/python3 - <<'PY'
+import asyncio
+import sys
+from importlib.metadata import version
+from greenlet import greenlet
+from playwright.sync_api import sync_playwright
+from playwright.async_api import async_playwright
+
+assert sys.version_info[:2] == (3, 13)
+assert version("greenlet") == "3.5.5"
+assert version("playwright") == "1.66.0"
+assert greenlet(lambda: 42).switch() == 42
+url = "data:text/html,<title>Smoke</title><button onclick='this.textContent=42'>Click</button>"
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path="/usr/bin/chromium")
+    try:
+        print("Sync Chromium:", browser.version)
+        page = browser.new_page()
+        page.goto(url)
+        assert page.title() == "Smoke"
+        page.get_by_role("button").click()
+        assert page.get_by_role("button").inner_text() == "42"
+        assert page.screenshot().startswith(b"\x89PNG")
+    finally:
+        browser.close()
+async def main():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(executable_path="/usr/bin/chromium")
+        try:
+            page = await browser.new_page()
+            await page.goto(url)
+            assert await page.title() == "Smoke"
+            await page.get_by_role("button").click()
+            assert await page.get_by_role("button").inner_text() == "42"
+        finally:
+            await browser.close()
+asyncio.run(main())
+PY
+test -z "$(find /home/playwright-test/.cache/ms-playwright -maxdepth 1 -type d -name 'chromium*' 2>/dev/null || true)"
+apt-get remove -y python3-playwright
+test ! -e /usr/bin/playwright
+python3 -c 'from greenlet import greenlet; assert greenlet(lambda: 42).switch() == 42'
+apt-get remove -y python3-greenlet
+test ! -d /usr/lib/python3/dist-packages/greenlet

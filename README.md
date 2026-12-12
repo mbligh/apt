@@ -21,6 +21,8 @@ The legacy `publish-apt.yml` is a manual-only GitHub Pages fallback. The histori
 
 ## Packages
 
+- `python3-playwright`: Playwright 1.66.0 for system Python 3.13, using the matching upstream JavaScript driver and Debian Node.js. Includes a separate `python3-greenlet` 3.5.5 dependency upgrade. Install with `sudo apt install python3-playwright chromium`; see [usage and compatibility](packages/python3-playwright/README.md).
+
 - `get-iplayer`: openSUSE Build Service's Debian 13 `get-iplayer` 3.36-1+deb13u3, repackaged as `3.36-1+deb13u3+mbligh2` (Architecture: all), removing the OBS-only `mgrant-obs-deb-keyring` dependency and guarding against the upstream zero-duration DASH manifest crash (issue #524). The upstream SHA-256 is pinned to its published openSUSE mirror metadata. The package workflow checks installation and `get_iplayer --version` inside Debian trixie before staging to R2. Install with `sudo apt install get-iplayer` after publication.
 
 - `jellyfin-web`: source-built Jellyfin Web 12.4 with portrait **series/movie** posters in Next Up and Continue Watching (the existing setting can switch to episode images), and **16:9** thumbnails for episodes listed within seasons. Built from pinned [mbligh/jellyfin-web](https://github.com/mbligh/jellyfin-web/tree/mbligh-v12.4) commit `a54e7faaa586` using Node 24 only in CI; installs static files under `/usr/share/jellyfin/web` and preserves the `config.json` conffile. The `jellyfin-server` package remains unchanged. Build with Actions `package-jellyfin-web.yml`; publication uses the same R2 staging and signed index pipeline as every other package.

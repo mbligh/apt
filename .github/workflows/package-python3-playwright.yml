@@ -1,0 +1,17 @@
+name: Build python3-playwright
+permissions:
+  contents: read
+  actions: write
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/python3-playwright/**'
+      - '.github/workflows/package-python3-playwright.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    uses: ./.github/workflows/package-build.yml
+    with:
+      package: python3-playwright
+    secrets: inherit

@@ -1,5 +1,19 @@
 # mbligh apt repository — project outline
 
+## Playwright Python browser automation
+
+Publish python3-playwright 1.66.0 and its missing version requirement
+python3-greenlet 3.5.5 together in trixie/main for amd64. Repackage pinned
+upstream wheels into Debian's Python 3.13 dist-packages; keep the matching
+JavaScript driver and upstream notices, but replace the embedded Node.js
+binary with a symlink to Debian Node.js >=20. No pip, venv, Docker or npm
+on installed hosts; no implicit browser downloads. Recommend Debian
+Chromium, launched with explicit executable_path=/usr/bin/chromium.
+The driver targets Chromium 160, so Debian version differences may affect
+APIs. Clean trixie CI checks an upgrade from Debian greenlet 3.1.0, CLI,
+non-root sync/async headless Chromium interaction and removal before R2
+staging. See packages/python3-playwright/README.md.
+
 ## MyFixed bitmap font package
 
 Build architecture-independent mbligh-fonts from the checksum-pinned original
